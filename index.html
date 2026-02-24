@@ -1,0 +1,2775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>quiet world</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=IBM+Plex+Mono:wght@300&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #2a2a28;
+    overflow: hidden;
+    cursor: crosshair;
+    font-family: 'IBM Plex Mono', monospace;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  canvas#world {
+    display: block;
+    position: fixed;
+    top: 0; left: 0;
+  }
+
+  /* Vignette */
+  .vignette {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 10;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(20,20,18,0.7) 100%);
+  }
+
+  /* Grain overlay */
+  .grain {
+    position: fixed;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    pointer-events: none;
+    z-index: 11;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    animation: grainShift 0.5s steps(1) infinite;
+  }
+
+  @keyframes grainShift {
+    0% { transform: translate(0, 0); }
+    25% { transform: translate(-2%, -1%); }
+    50% { transform: translate(1%, 2%); }
+    75% { transform: translate(-1%, -2%); }
+    100% { transform: translate(2%, 1%); }
+  }
+
+  /* Title */
+  .title {
+    position: fixed;
+    top: 24px; left: 0; right: 0;
+    text-align: center;
+    z-index: 20;
+    pointer-events: none;
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-style: italic;
+    font-size: 14px;
+    letter-spacing: 6px;
+    text-transform: lowercase;
+    color: rgba(200, 195, 180, 0.4);
+    transition: opacity 2s;
+  }
+
+  /* Tool palette */
+  .palette {
+    position: fixed;
+    left: 24px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    background: rgba(30, 30, 28, 0.7);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid rgba(200, 195, 180, 0.08);
+    border-radius: 12px;
+    padding: 8px;
+  }
+
+  .tool {
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(200, 195, 180, 0.06);
+    border-radius: 8px;
+    background: rgba(200, 195, 180, 0.03);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .tool:hover {
+    background: rgba(200, 195, 180, 0.08);
+    border-color: rgba(200, 195, 180, 0.15);
+  }
+
+  .tool.active {
+    background: rgba(200, 195, 180, 0.12);
+    border-color: rgba(200, 195, 180, 0.25);
+    box-shadow: 0 0 20px rgba(200, 195, 180, 0.05);
+  }
+
+  .tool-label {
+    position: absolute;
+    left: 56px;
+    background: rgba(30, 30, 28, 0.85);
+    backdrop-filter: blur(8px);
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: rgba(200, 195, 180, 0.5);
+    white-space: nowrap;
+    opacity: 0;
+    transform: translateX(-4px);
+    transition: all 0.2s ease;
+    pointer-events: none;
+    border: 1px solid rgba(200,195,180,0.06);
+  }
+
+  .tool:hover .tool-label {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .divider {
+    width: 28px;
+    height: 1px;
+    background: rgba(200, 195, 180, 0.08);
+    margin: 4px auto;
+  }
+
+  /* Day/night indicator */
+  .time-indicator {
+    position: fixed;
+    bottom: 24px;
+    left: 0; right: 0;
+    text-align: center;
+    z-index: 20;
+    pointer-events: none;
+    font-family: 'IBM Plex Mono', monospace;
+    font-weight: 300;
+    font-size: 10px;
+    letter-spacing: 3px;
+    color: rgba(200, 195, 180, 0.25);
+  }
+
+  /* Eraser cursor */
+  .eraser-mode { cursor: cell; }
+
+  .hint {
+    position: fixed;
+    bottom: 50px;
+    left: 0; right: 0;
+    text-align: center;
+    z-index: 20;
+    pointer-events: none;
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: rgba(200, 195, 180, 0.2);
+    transition: opacity 3s;
+  }
+</style>
+</head>
+<body>
+<canvas id="world"></canvas>
+<div class="vignette"></div>
+<div class="grain"></div>
+
+<div class="title">quiet world</div>
+
+<div class="palette" id="palette">
+  <div class="tool active" data-tool="land">
+    <span>&#9649;</span>
+    <div class="tool-label">land</div>
+  </div>
+  <div class="tool" data-tool="sea">
+    <span>&#9776;</span>
+    <div class="tool-label">sea</div>
+  </div>
+  <div class="divider"></div>
+  <div class="tool" data-tool="fish">
+    <span style="font-size:15px">&#9753;</span>
+    <div class="tool-label">fish</div>
+  </div>
+  <div class="tool" data-tool="bear">
+    <span style="font-size:14px">&#9670;</span>
+    <div class="tool-label">bear</div>
+  </div>
+  <div class="tool" data-tool="deer">
+    <span style="font-size:14px">&#9671;</span>
+    <div class="tool-label">deer</div>
+  </div>
+  <div class="divider"></div>
+  <div class="tool" data-tool="raptor">
+    <span style="font-size:12px">&#10038;</span>
+    <div class="tool-label">raptor</div>
+  </div>
+  <div class="tool" data-tool="trex">
+    <span style="font-size:13px">&#9760;</span>
+    <div class="tool-label">t-rex</div>
+  </div>
+  <div class="tool" data-tool="bronto">
+    <span style="font-size:13px">&#9678;</span>
+    <div class="tool-label">bronto</div>
+  </div>
+  <div class="tool" data-tool="ptero">
+    <span style="font-size:13px">&#9651;</span>
+    <div class="tool-label">ptero</div>
+  </div>
+  <div class="tool" data-tool="mega">
+    <span style="font-size:13px">&#9662;</span>
+    <div class="tool-label">mega</div>
+  </div>
+  <div class="divider"></div>
+  <div class="tool" data-tool="erase">
+    <span style="font-size:13px">&#9587;</span>
+    <div class="tool-label">erase</div>
+  </div>
+</div>
+
+<div class="time-indicator" id="timeDisplay"></div>
+<div class="hint" id="hint">click to shape the world</div>
+
+<script>
+// ── Config ──
+const TILE = 28;
+const COLS = Math.ceil(window.innerWidth / TILE) + 2;
+const ROWS = Math.ceil(window.innerHeight / TILE) + 2;
+const CYCLE_DURATION = 120000; // 2 min full day
+
+// ── Canvas setup ──
+const canvas = document.getElementById('world');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+// ── State ──
+let grid = Array.from({ length: ROWS }, () => Array(COLS).fill(0)); // 0=void, 1=land, 2=sea
+let currentTool = 'land';
+let mouseDown = false;
+let hintShown = true;
+let dayTime = 0;
+
+// ── Color palette ──
+const COLORS = {
+  void: ['#2a2a28', '#2c2b29', '#28282a', '#2b2928'],
+  land: [
+    '#6b7c5e', '#7a8b6d', '#5e6d52', '#8a9878',
+    '#6e7f61', '#768a66', '#647558', '#7d8e70',
+    '#5a6b4f', '#889675', '#6f8062', '#728367'
+  ],
+  sea: ['#4a6670', '#506d78', '#3e5a64', '#5a7a84', '#47636d', '#4d6973'],
+  landEdge: '#545e4a',
+  seaEdge: '#3a5058',
+};
+
+// ── Animals ──
+let animals = [];
+const ANIMAL_TYPES = {
+  fish:   { emoji: null, speed: 0.3,  terrain: 2,  size: 4,  color: '#9ab8c4' },
+  bear:   { emoji: null, speed: 0.15, terrain: 1,  size: 7,  color: '#5a4a3a' },
+  deer:   { emoji: null, speed: 0.25, terrain: 1,  size: 5,  color: '#c4a882' },
+  raptor: { emoji: null, speed: 0.35, terrain: 1,  size: 5,  color: '#5a6648' },
+  trex:   { emoji: null, speed: 0.1,  terrain: 1,  size: 12, color: '#4a4038' },
+  bronto: { emoji: null, speed: 0.06, terrain: 1,  size: 14, color: '#8a8070' },
+  ptero:  { emoji: null, speed: 0.3,  terrain: -1, size: 6,  color: '#b09868' }, // -1 = any non-void (flying)
+  mega:   { emoji: null, speed: 0.18, terrain: 2,  size: 10, color: '#3a4858' },
+};
+
+// ── Helper: check if tile has adjacent terrain type ──
+function hasAdjacentTerrain(gx, gy, terrain) {
+  const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+  for (const [dx,dy] of dirs) {
+    const nx = gx+dx, ny = gy+dy;
+    if (nx>=0 && nx<COLS && ny>=0 && ny<ROWS && grid[ny][nx] === terrain) return true;
+  }
+  return false;
+}
+
+// ── Helper: valid tile move ──
+function validTile(gx, gy, terrain) {
+  if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) return false;
+  if (terrain === -1) return grid[gy][gx] !== 0; // flying: any non-void
+  return grid[gy][gx] === terrain;
+}
+
+class Animal {
+  constructor(type, gx, gy) {
+    this.type = type;
+    this.gx = gx;
+    this.gy = gy;
+    this.x = gx * TILE + TILE / 2;
+    this.y = gy * TILE + TILE / 2;
+    this.tx = this.x;
+    this.ty = this.y;
+    this.angle = Math.random() * Math.PI * 2;
+    this.moveTimer = Math.random() * 200;
+    this.wobble = 0;
+    this.alive = true;
+    this.opacity = 0;
+    this.fadeIn = true;
+
+    // Shared combat/social
+    this.hunting = null;
+    this.fleeing = false;
+    this.fleeAngle = 0;
+    this.killFlash = 0;
+    this.hunger = 0.5 + Math.random() * 0.5; // 0 = full, 1 = starving
+    this.resting = false;
+
+    // Shared alert state — freeze before fleeing
+    this.alert = false;
+    this.alertTimer = 0;
+
+    // Bear specifics
+    this.kills = 0;
+    this.elder = false;
+    this.elderGrow = 0;
+    this.stalking = false;
+    this.stalkTimer = 0;
+    this.sleeping = false;     // day/night rest
+    this.sleepTimer = 0;
+    this.territory = { x: gx, y: gy }; // home area
+
+    // Deer specifics
+    this.grazing = false;
+    this.grazeTimer = 0;
+    this.herdBias = { x: 0, y: 0 };
+    this.drinking = false;     // at water edge
+    this.drinkTimer = 0;
+    this.lastFleeDir = null;   // remembers escape direction
+
+    // Fish specifics
+    this.schoolBias = { x: 0, y: 0 };
+    this.dartTimer = 0;
+    this.darting = false;
+    this.feedTimer = 0;        // nibbling near shore/surface
+    this.feeding = false;
+    this.alignAngle = 0;       // boids alignment
+
+    // Raptor specifics
+    this.calling = false;      // alerting pack
+    this.callTimer = 0;
+    this.flanking = false;     // circling prey from the side
+    this.ambushWait = 0;       // patience before charge
+
+    // T-Rex specifics
+    this.roaring = false;
+    this.roarTimer = 0;
+    this.charging = false;     // final charge phase
+    this.patrolCenter = { x: gx, y: gy }; // territorial center
+    this.intimidating = false; // pre-charge intimidation
+
+    // Bronto specifics
+    this.headSwaying = false;  // neck sway animation
+    this.stomp = 0;            // ground stomp effect
+
+    // Ptero specifics
+    this.soaring = true;
+    this.diveTarget = null;
+    this.soarAngle = Math.random() * Math.PI * 2; // circling angle
+    this.altitude = 1;         // 0=ground, 1=high (visual)
+    this.nestTile = null;      // return to perch spot
+
+    // Mega specifics
+    this.surfacing = false;
+    this.patrolAngle = Math.random() * Math.PI * 2;
+    this.circling = false;     // circling prey before striking
+    this.circleTimer = 0;
+    this.submerged = false;    // deep dive (invisible briefly)
+    this.submergeTimer = 0;
+  }
+
+  distTo(other) {
+    return Math.hypot(this.x - other.x, this.y - other.y);
+  }
+
+  // Find nearest animal of given type within range
+  nearest(type, range, filter) {
+    let best = null, bestD = Infinity;
+    for (const a of animals) {
+      if (a === this || !a.alive || a.type !== type) continue;
+      if (filter && !filter(a)) continue;
+      const d = this.distTo(a);
+      if (d < range && d < bestD) { bestD = d; best = a; }
+    }
+    return best;
+  }
+
+  // Count nearby animals of type
+  countNearby(type, range, filter) {
+    let n = 0;
+    for (const a of animals) {
+      if (a === this || !a.alive || a.type !== type) continue;
+      if (filter && !filter(a)) continue;
+      if (this.distTo(a) < range) n++;
+    }
+    return n;
+  }
+
+  // Average position of nearby animals
+  flockCenter(type, range, filter) {
+    let sx=0, sy=0, n=0;
+    for (const a of animals) {
+      if (a === this || !a.alive || a.type !== type) continue;
+      if (filter && !filter(a)) continue;
+      if (this.distTo(a) < range) { sx += a.gx; sy += a.gy; n++; }
+    }
+    return n > 0 ? { x: sx/n, y: sy/n, n } : null;
+  }
+
+  // Try to move to a tile, returns success
+  tryMove(ngx, ngy, terrain) {
+    if (validTile(ngx, ngy, terrain)) {
+      this.gx = ngx; this.gy = ngy;
+      this.tx = ngx * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.5;
+      this.ty = ngy * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.5;
+      this.angle = Math.atan2(this.ty - this.y, this.tx - this.x);
+      return true;
+    }
+    return false;
+  }
+
+  // Move toward a grid target with some intelligence
+  moveToward(tgx, tgy, terrain) {
+    const dx = Math.sign(tgx - this.gx);
+    const dy = Math.sign(tgy - this.gy);
+    // Try direct, then axis-aligned, then diagonal alternatives
+    const tries = [[dx,dy],[dx,0],[0,dy],[dy,dx],[-dy,dx]].filter(([a,b]) => a||b);
+    for (const [mx,my] of tries) {
+      if (this.tryMove(this.gx+mx, this.gy+my, terrain)) return true;
+    }
+    return false;
+  }
+
+  // Move away from a grid position
+  moveAway(tgx, tgy, terrain) {
+    const dx = Math.sign(this.gx - tgx);
+    const dy = Math.sign(this.gy - tgy);
+    const tries = [[dx,dy],[dx,0],[0,dy],[-dy,dx],[dy,-dx],[dx,-dy],[-dx,dy]].filter(([a,b]) => a||b);
+    for (const [mx,my] of tries) {
+      if (this.tryMove(this.gx+mx, this.gy+my, terrain)) return true;
+    }
+    return false;
+  }
+
+  // Random wander
+  wander(terrain) {
+    const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+    const shuffled = dirs.sort(() => Math.random()-0.5);
+    for (const [dx,dy] of shuffled) {
+      if (this.tryMove(this.gx+dx, this.gy+dy, terrain)) return true;
+    }
+    return false;
+  }
+
+  update() {
+    const cfg = ANIMAL_TYPES[this.type];
+    if (this.fadeIn && this.opacity < 1) this.opacity = Math.min(1, this.opacity + 0.02);
+    if (this.killFlash > 0) this.killFlash -= 0.02;
+    this.moveTimer--;
+
+    // ════════════════════════════════════
+    // ── BEAR AI ──
+    // ════════════════════════════════════
+    if (this.type === 'bear') {
+      if (this.elder && this.elderGrow < 1) this.elderGrow = Math.min(1, this.elderGrow + 0.008);
+      this.hunger = Math.min(1, this.hunger + 0.0002);
+      this.wobble += this.hunting ? 0.08 : (this.sleeping ? 0.01 : 0.04);
+
+      const HUNT_RANGE = this.elder ? TILE * 10 : TILE * 7;
+      const KILL_RANGE = this.elder ? TILE * 0.9 : TILE * 0.6;
+      const isHungry = this.hunger > 0.4;
+      const nightFactor = getDayNightFactor(dayTime);
+
+      // ── Sleeping (night behavior for non-elders) ──
+      if (this.sleeping) {
+        this.sleepTimer--;
+        if (this.sleepTimer <= 0 || (isHungry && this.hunger > 0.7)) this.sleeping = false;
+        // Tiny breathing movement
+        this.tx = this.gx * TILE + TILE/2 + Math.sin(this.wobble * 0.5) * 1;
+        this.ty = this.gy * TILE + TILE/2 + Math.cos(this.wobble * 0.5) * 0.5;
+        this._finishMove(cfg); return;
+      }
+      // Night drowsiness — non-hunting bears sometimes sleep
+      if (nightFactor > 0.6 && !this.elder && !isHungry && !this.hunting && Math.random() < 0.001) {
+        this.sleeping = true;
+        this.sleepTimer = 300 + Math.random() * 400;
+        this._finishMove(cfg); return;
+      }
+
+      // ── Flee from T-Rex (all bears) ──
+      const trexThreat = this.nearest('trex', TILE * 7);
+      if (trexThreat) {
+        this.fleeing = true; this.hunting = null;
+        if (this.moveTimer <= 0) {
+          this.moveAway(trexThreat.gx, trexThreat.gy, cfg.terrain);
+          this.moveTimer = 15 + Math.random() * 15;
+        }
+        this._finishMove(cfg); return;
+      }
+
+      // ── Flee from elder bears (non-elders only) ──
+      if (!this.elder) {
+        const elderThreat = this.nearest('bear', TILE * 6, a => a.elder && a.hunting === this);
+        if (elderThreat) {
+          this.fleeing = true; this.hunting = null;
+          if (this.moveTimer <= 0) {
+            this.moveAway(elderThreat.gx, elderThreat.gy, cfg.terrain);
+            this.moveTimer = 20 + Math.random() * 15;
+          }
+          this._finishMove(cfg); return;
+        }
+        this.fleeing = false;
+      }
+
+      // ── Resting after a kill ──
+      if (this.resting) {
+        this.wobble += 0.02;
+        if (this.moveTimer <= 0) this.resting = false;
+        this._finishMove(cfg); return;
+      }
+
+      // ── Find prey ──
+      if (!this.hunting || !this.hunting.alive) {
+        this.hunting = null;
+        this.stalking = false;
+        if (isHungry) {
+          let prey = this.nearest('deer', HUNT_RANGE);
+          // Bears can fish! Look for fish adjacent to shore
+          if (!prey) {
+            const fishPrey = this.nearest('fish', TILE * 4, a => hasAdjacentTerrain(a.gx, a.gy, 1));
+            if (fishPrey) prey = fishPrey;
+          }
+          // Elder bears rarely lash out at normal bears
+          if (this.elder) {
+            const bearPrey = this.nearest('bear', TILE * 3, a => !a.elder);
+            if (bearPrey && this.hunger > 0.85 && Math.random() < 0.15) prey = bearPrey;
+          }
+          this.hunting = prey;
+        }
+      }
+
+      // ── Hunting behavior ──
+      if (this.hunting && this.hunting.alive) {
+        const dist = this.distTo(this.hunting);
+        // Stalking phase: creep slowly when far
+        if (dist > TILE * 3 && !this.elder) {
+          this.stalking = true;
+          if (this.moveTimer <= 0) {
+            // Stalk with slight zigzag — not perfectly straight
+            let tgx = this.hunting.gx + (Math.random() < 0.3 ? Math.round((Math.random()-0.5)*2) : 0);
+            let tgy = this.hunting.gy + (Math.random() < 0.3 ? Math.round((Math.random()-0.5)*2) : 0);
+            this.moveToward(tgx, tgy, cfg.terrain);
+            this.moveTimer = 45 + Math.random() * 25;
+          }
+        } else {
+          // Charge! Predict where prey is heading
+          this.stalking = false;
+          if (this.moveTimer <= 0) {
+            let tgx = this.hunting.gx;
+            let tgy = this.hunting.gy;
+            if (this.hunting.fleeing) {
+              const pdx = Math.sign(this.hunting.tx - this.hunting.x);
+              const pdy = Math.sign(this.hunting.ty - this.hunting.y);
+              tgx += Math.round(pdx * 2);
+              tgy += Math.round(pdy * 2);
+            }
+            this.moveToward(tgx, tgy, cfg.terrain);
+            this.moveTimer = this.elder ? 16 + Math.random() * 12 : 22 + Math.random() * 18;
+          }
+        }
+        // Kill — fish from adjacent shore
+        if (this.hunting.type === 'fish') {
+          if (dist < TILE * 1.5 && hasAdjacentTerrain(this.hunting.gx, this.hunting.gy, 1)) {
+            this.hunting.alive = false;
+            this.killFlash = 0.6;
+            this.hunger = Math.max(0, this.hunger - 0.2);
+            this.hunting = null;
+            this.resting = true;
+            this.moveTimer = 60 + Math.random() * 40;
+          }
+        } else if (dist < KILL_RANGE) {
+          this.hunting.alive = false;
+          this.killFlash = 1;
+          this.hunger = Math.max(0, this.hunger - (this.hunting.type === 'bear' ? 0.5 : 0.35));
+          if (this.hunting.type === 'deer') {
+            this.kills++;
+            if (this.kills >= 3 && !this.elder) {
+              this.elder = true;
+              this.elderGrow = 0;
+              this.killFlash = 1.5;
+            }
+          }
+          this.hunting = null;
+          this.resting = true;
+          this.moveTimer = this.elder ? 80 + Math.random() * 60 : 120 + Math.random() * 80;
+        }
+      }
+      // ── Idle: territorial wandering ──
+      else if (this.moveTimer <= 0) {
+        if (isHungry && Math.random() < 0.4) {
+          // Wander toward water edges — fishing spots
+          const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+          const shoreDirs = dirs.filter(([dx,dy]) => {
+            const nx = this.gx+dx, ny = this.gy+dy;
+            return validTile(nx,ny,1) && hasAdjacentTerrain(nx,ny,2);
+          });
+          if (shoreDirs.length > 0) {
+            const [dx,dy] = shoreDirs[Math.floor(Math.random()*shoreDirs.length)];
+            this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain);
+          } else {
+            this.wander(cfg.terrain);
+          }
+        }
+        // Territorial drift — gently pulled back toward home area
+        else if (Math.hypot(this.gx - this.territory.x, this.gy - this.territory.y) > 8 && Math.random() < 0.3) {
+          this.moveToward(this.territory.x, this.territory.y, cfg.terrain);
+        } else {
+          this.wander(cfg.terrain);
+        }
+        this.moveTimer = this.elder ? 50 + Math.random() * 80 : 70 + Math.random() * 130;
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── DEER AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'deer') {
+      this.wobble += this.fleeing ? 0.14 : (this.grazing ? 0.02 : (this.drinking ? 0.015 : 0.05));
+
+      const FLEE_RANGE = TILE * 5;
+
+      // ── Detect ALL threats ──
+      let nearestThreat = null, nearestDist = Infinity;
+      let threatCount = 0;
+      for (const a of animals) {
+        if (!a.alive) continue;
+        let range = 0;
+        if (a.type === 'bear') range = a.elder ? TILE * 8 : FLEE_RANGE;
+        else if (a.type === 'trex') range = TILE * 10;
+        else if (a.type === 'raptor') range = TILE * 5;
+        else continue;
+        const d = this.distTo(a);
+        if (d < range) {
+          threatCount++;
+          if (d < nearestDist) { nearestDist = d; nearestThreat = a; }
+        }
+      }
+
+      // ── Alert state — freeze before fleeing (ears up, looking) ──
+      if (nearestThreat && !this.fleeing && !this.alert && nearestDist > TILE * 3) {
+        this.alert = true;
+        this.alertTimer = 12 + Math.random() * 18;
+        this.grazing = false;
+        this.drinking = false;
+        // Face the threat
+        this.angle = Math.atan2(nearestThreat.y - this.y, nearestThreat.x - this.x);
+      }
+
+      if (this.alert) {
+        this.alertTimer--;
+        if (this.alertTimer <= 0 || nearestDist < TILE * 2.5) {
+          this.alert = false;
+          this.fleeing = !!nearestThreat;
+        }
+        this._finishMove(cfg); return;
+      }
+
+      this.fleeing = !!nearestThreat;
+
+      if (this.fleeing) {
+        this.grazing = false;
+        this.drinking = false;
+        if (this.moveTimer <= 0) {
+          const herd = this.flockCenter('deer', TILE * 8);
+          const threat = nearestThreat;
+          const awayX = Math.sign(this.gx - threat.gx);
+          const awayY = Math.sign(this.gy - threat.gy);
+
+          let bestDir = null, bestScore = -Infinity;
+          const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+          for (const [dx,dy] of dirs) {
+            const nx = this.gx+dx, ny = this.gy+dy;
+            if (!validTile(nx,ny,cfg.terrain)) continue;
+            let score = (nx - threat.gx) * awayX + (ny - threat.gy) * awayY;
+            score *= 3;
+            // Multi-threat awareness: avoid tiles near other predators
+            for (const p of animals) {
+              if (!p.alive || p === threat) continue;
+              if (p.type === 'bear' || p.type === 'trex' || p.type === 'raptor') {
+                const pd = Math.hypot(nx - p.gx, ny - p.gy);
+                if (pd < 4) score -= (4 - pd) * 2;
+              }
+            }
+            if (herd && herd.n > 1) {
+              const herdDist = Math.hypot(nx - herd.x, ny - herd.y);
+              score += Math.max(0, 5 - herdDist) * 0.8;
+            }
+            // Avoid edges — getting cornered is death
+            let edgePenalty = 0;
+            for (const [ex,ey] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+              if (!validTile(nx+ex, ny+ey, cfg.terrain)) edgePenalty += 1;
+            }
+            score -= edgePenalty * 2;
+            // Remember last flee dir — prefer consistency to avoid zigzagging
+            if (this.lastFleeDir) {
+              if (dx === this.lastFleeDir[0] && dy === this.lastFleeDir[1]) score += 1;
+            }
+            if (score > bestScore) { bestScore = score; bestDir = [dx,dy]; }
+          }
+          if (bestDir) {
+            this.tryMove(this.gx+bestDir[0], this.gy+bestDir[1], cfg.terrain);
+            this.lastFleeDir = bestDir;
+          } else {
+            this.moveAway(threat.gx, threat.gy, cfg.terrain);
+          }
+
+          const urgency = Math.max(0, 1 - nearestDist / (TILE * 6));
+          // More threats = more panic = faster
+          const panicBonus = Math.min(threatCount - 1, 3) * 2;
+          this.moveTimer = Math.max(5, 12 + Math.random() * 15 - urgency * 8 - panicBonus);
+        }
+      }
+      // ── Drinking at water's edge ──
+      else if (this.drinking) {
+        this.drinkTimer--;
+        if (this.drinkTimer <= 0) this.drinking = false;
+        this._finishMove(cfg); return;
+      }
+      // ── Grazing ──
+      else if (this.grazing) {
+        this.grazeTimer--;
+        if (this.grazeTimer <= 0) this.grazing = false;
+        if (this.moveTimer <= 0) {
+          this.tx = this.gx * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.3;
+          this.ty = this.gy * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.3;
+          this.moveTimer = 40 + Math.random() * 30;
+        }
+      }
+      // ── Peaceful wandering ──
+      else if (this.moveTimer <= 0) {
+        this.lastFleeDir = null;
+        // Drink at water edge
+        if (hasAdjacentTerrain(this.gx, this.gy, 2) && Math.random() < 0.1) {
+          this.drinking = true;
+          this.drinkTimer = 60 + Math.random() * 80;
+          // Face the water
+          const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+          for (const [dx,dy] of dirs) {
+            if (validTile(this.gx+dx, this.gy+dy, 2)) {
+              this.angle = Math.atan2(dy, dx);
+              break;
+            }
+          }
+          this._finishMove(cfg); return;
+        }
+        // Graze
+        if (Math.random() < 0.15) {
+          this.grazing = true;
+          this.grazeTimer = 100 + Math.random() * 200;
+          this.moveTimer = 40;
+        } else {
+          const herd = this.flockCenter('deer', TILE * 6);
+          if (herd && herd.n >= 2 && Math.random() < 0.5) {
+            const hgx = Math.round(herd.x) + Math.round((Math.random()-0.5) * 2);
+            const hgy = Math.round(herd.y) + Math.round((Math.random()-0.5) * 2);
+            if (!this.moveToward(hgx, hgy, cfg.terrain)) this.wander(cfg.terrain);
+          } else {
+            // Prefer interior tiles + gravitate toward water for drinking
+            const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+            let bestDirs = [];
+            let bestScore = -Infinity;
+            for (const [dx,dy] of dirs) {
+              const nx=this.gx+dx, ny=this.gy+dy;
+              if (!validTile(nx,ny,cfg.terrain)) continue;
+              let score = 0;
+              let adj = 0;
+              for (const [ex,ey] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+                if (validTile(nx+ex,ny+ey,cfg.terrain)) adj++;
+              }
+              score += adj;
+              // Slight water attraction when not thirsty
+              if (hasAdjacentTerrain(nx, ny, 2)) score += 0.5;
+              if (score > bestScore) { bestScore = score; bestDirs = [[dx,dy]]; }
+              else if (score === bestScore) bestDirs.push([dx,dy]);
+            }
+            if (bestDirs.length > 0) {
+              const [dx,dy] = bestDirs[Math.floor(Math.random()*bestDirs.length)];
+              this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain);
+            } else {
+              this.wander(cfg.terrain);
+            }
+          }
+          this.moveTimer = 60 + Math.random() * 140;
+        }
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── FISH AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'fish') {
+      this.wobble += this.darting ? 0.15 : (this.feeding ? 0.03 : 0.06);
+
+      // ── Darting ──
+      if (this.darting) {
+        this.dartTimer--;
+        if (this.dartTimer <= 0) this.darting = false;
+      }
+
+      // ── Feeding timer ──
+      if (this.feeding) {
+        this.feedTimer--;
+        if (this.feedTimer <= 0) this.feeding = false;
+        // Tiny feeding bobs
+        if (this.moveTimer <= 0) {
+          this.tx = this.gx * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.2;
+          this.ty = this.gy * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.2;
+          this.moveTimer = 20 + Math.random() * 15;
+        }
+      }
+
+      // ── Detect threats ──
+      let shoreThreat = null, threatDist = Infinity;
+      for (const a of animals) {
+        if (!a.alive) continue;
+        let range = 0;
+        if (a.type === 'bear') range = TILE * 3;
+        else if (a.type === 'mega') range = TILE * 7;
+        else if (a.type === 'ptero' && !a.soaring) range = TILE * 4;
+        else continue;
+        const d = this.distTo(a);
+        if (d < range && d < threatDist) { threatDist = d; shoreThreat = a; }
+      }
+      this.fleeing = !!shoreThreat;
+
+      if (this.fleeing && this.moveTimer <= 0) {
+        this.darting = true;
+        this.dartTimer = 20;
+        this.feeding = false;
+        // School flee: nearby fish influence escape direction
+        const school = this.flockCenter('fish', TILE * 3);
+        if (school && school.n >= 2) {
+          // Flee toward school center (safety in numbers) but also away from threat
+          const awayX = this.gx - shoreThreat.gx;
+          const awayY = this.gy - shoreThreat.gy;
+          const toSchoolX = school.x - this.gx;
+          const toSchoolY = school.y - this.gy;
+          const dx = Math.sign(awayX * 2 + toSchoolX);
+          const dy = Math.sign(awayY * 2 + toSchoolY);
+          if (!this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain)) {
+            this.moveAway(shoreThreat.gx, shoreThreat.gy, cfg.terrain);
+          }
+        } else {
+          this.moveAway(shoreThreat.gx, shoreThreat.gy, cfg.terrain);
+        }
+        this.moveTimer = 6 + Math.random() * 8;
+      }
+      else if (!this.feeding && this.moveTimer <= 0) {
+        const school = this.flockCenter('fish', TILE * 5);
+        const nearbyFish = this.countNearby('fish', TILE * 2);
+
+        // ── Boids-style alignment: match neighbors' heading ──
+        let avgAngle = 0, angleCount = 0;
+        for (const a of animals) {
+          if (a === this || !a.alive || a.type !== 'fish') continue;
+          if (this.distTo(a) < TILE * 3) {
+            avgAngle += a.angle;
+            angleCount++;
+          }
+        }
+        if (angleCount > 0) this.alignAngle = avgAngle / angleCount;
+
+        // Feed near shore (algae)
+        if (hasAdjacentTerrain(this.gx, this.gy, 1) && Math.random() < 0.08) {
+          this.feeding = true;
+          this.feedTimer = 40 + Math.random() * 60;
+          this.moveTimer = 20;
+        }
+        // Random dart
+        else if (Math.random() < 0.03) {
+          this.darting = true;
+          this.dartTimer = 15 + Math.random() * 20;
+          const dx = Math.round(Math.cos(this.angle));
+          const dy = Math.round(Math.sin(this.angle));
+          if (!this.tryMove(this.gx + dx * 2, this.gy + dy * 2, cfg.terrain)) this.wander(cfg.terrain);
+          this.moveTimer = 8;
+        }
+        // Separation — too crowded
+        else if (nearbyFish > 3) {
+          if (school) this.moveAway(Math.round(school.x), Math.round(school.y), cfg.terrain);
+          else this.wander(cfg.terrain);
+          this.moveTimer = 25 + Math.random() * 25;
+        }
+        // Alignment + cohesion (boids)
+        else if (school && school.n >= 2) {
+          if (Math.random() < 0.4 && angleCount > 0) {
+            // Alignment: move in same direction as neighbors
+            const dx = Math.round(Math.cos(this.alignAngle));
+            const dy = Math.round(Math.sin(this.alignAngle));
+            if (!this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain)) this.wander(cfg.terrain);
+          } else {
+            // Cohesion: toward school center
+            const sgx = Math.round(school.x) + Math.round((Math.random()-0.5)*2);
+            const sgy = Math.round(school.y) + Math.round((Math.random()-0.5)*2);
+            if (!this.moveToward(sgx, sgy, cfg.terrain)) this.wander(cfg.terrain);
+          }
+          this.moveTimer = 30 + Math.random() * 40;
+        }
+        // Deep water preference
+        else {
+          const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+          const deep = dirs.filter(([dx,dy]) => {
+            const nx=this.gx+dx, ny=this.gy+dy;
+            if (!validTile(nx,ny,2)) return false;
+            let wn = 0;
+            for (const [ex,ey] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+              if (validTile(nx+ex,ny+ey,2)) wn++;
+            }
+            return wn >= 3;
+          });
+          if (deep.length > 0 && Math.random() < 0.4) {
+            const [dx,dy] = deep[Math.floor(Math.random()*deep.length)];
+            this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain);
+          } else {
+            this.wander(cfg.terrain);
+          }
+          this.moveTimer = 35 + Math.random() * 60;
+        }
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── RAPTOR AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'raptor') {
+      this.wobble += this.hunting ? 0.12 : (this.calling ? 0.1 : 0.06);
+      this.hunger = Math.min(1, this.hunger + 0.0003);
+
+      // ── Call timer ──
+      if (this.calling) {
+        this.callTimer--;
+        if (this.callTimer <= 0) this.calling = false;
+      }
+
+      // ── Flee from T-Rex ──
+      const rTrex = this.nearest('trex', TILE * 9);
+      if (rTrex) {
+        this.fleeing = true; this.hunting = null; this.flanking = false;
+        if (this.moveTimer <= 0) {
+          // Smart flee — scatter in different directions from pack
+          const pack = this.flockCenter('raptor', TILE * 3);
+          if (pack && pack.n >= 2) {
+            // Don't all flee the same way — add random perpendicular offset
+            const awayDx = this.gx - rTrex.gx;
+            const awayDy = this.gy - rTrex.gy;
+            const perpDx = Math.round((Math.random()-0.5) * 3);
+            const perpDy = Math.round((Math.random()-0.5) * 3);
+            const dx = Math.sign(awayDx + perpDx);
+            const dy = Math.sign(awayDy + perpDy);
+            if (!this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain)) {
+              this.moveAway(rTrex.gx, rTrex.gy, cfg.terrain);
+            }
+          } else {
+            this.moveAway(rTrex.gx, rTrex.gy, cfg.terrain);
+          }
+          this.moveTimer = 8 + Math.random() * 10;
+        }
+        this._finishMove(cfg); return;
+      }
+      // ── Flee from elder bears ──
+      const rElder = this.nearest('bear', TILE * 5, a => a.elder);
+      if (rElder) {
+        this.fleeing = true; this.hunting = null;
+        if (this.moveTimer <= 0) {
+          this.moveAway(rElder.gx, rElder.gy, cfg.terrain);
+          this.moveTimer = 10 + Math.random() * 12;
+        }
+        this._finishMove(cfg); return;
+      }
+      this.fleeing = false;
+
+      if (this.resting) {
+        if (this.moveTimer <= 0) this.resting = false;
+        this._finishMove(cfg); return;
+      }
+
+      const packSize = this.countNearby('raptor', TILE * 6);
+      const rHungry = this.hunger > 0.35;
+
+      // ── Find prey ──
+      if (!this.hunting || !this.hunting.alive) {
+        this.hunting = null;
+        this.flanking = false;
+        if (rHungry) {
+          this.hunting = this.nearest('deer', TILE * 6);
+          // Pack bonus: hunt braver with pack
+          if (!this.hunting && packSize >= 2) this.hunting = this.nearest('deer', TILE * 9);
+          // Large pack can take down bronto!
+          if (!this.hunting && packSize >= 4) {
+            this.hunting = this.nearest('bronto', TILE * 6);
+          }
+          // Alert pack — call when spotting prey
+          if (this.hunting && !this.calling && packSize >= 1) {
+            this.calling = true;
+            this.callTimer = 20;
+          }
+        }
+      }
+
+      // ── Hunt with pack tactics ──
+      if (this.hunting && this.hunting.alive) {
+        const dist = this.distTo(this.hunting);
+        // Flanking: if pack >= 2, some raptors circle to the far side
+        if (packSize >= 2 && dist > TILE * 2 && Math.random() < 0.02) {
+          this.flanking = !this.flanking;
+        }
+
+        if (this.moveTimer <= 0) {
+          if (this.flanking && dist > TILE * 1.5) {
+            // Move perpendicular to prey — circling around
+            const toPreyX = this.hunting.gx - this.gx;
+            const toPreyY = this.hunting.gy - this.gy;
+            const perpX = -toPreyY;
+            const perpY = toPreyX;
+            const fx = this.hunting.gx + Math.sign(perpX) * 2;
+            const fy = this.hunting.gy + Math.sign(perpY) * 2;
+            if (!this.moveToward(fx, fy, cfg.terrain)) {
+              this.moveToward(this.hunting.gx, this.hunting.gy, cfg.terrain);
+            }
+            this.moveTimer = 14 + Math.random() * 10;
+          } else {
+            // Direct charge — predict prey movement
+            let tgx = this.hunting.gx;
+            let tgy = this.hunting.gy;
+            if (this.hunting.fleeing) {
+              const pdx = Math.sign(this.hunting.tx - this.hunting.x);
+              const pdy = Math.sign(this.hunting.ty - this.hunting.y);
+              tgx += Math.round(pdx);
+              tgy += Math.round(pdy);
+            }
+            this.moveToward(tgx, tgy, cfg.terrain);
+            this.moveTimer = packSize >= 2 ? 10 + Math.random() * 8 : 16 + Math.random() * 12;
+          }
+        }
+
+        if (dist < TILE * 0.7) {
+          this.hunting.alive = false;
+          this.killFlash = 0.8;
+          this.hunger = Math.max(0, this.hunger - (this.hunting.type === 'bronto' ? 0.3 : 0.4));
+          this.hunting = null;
+          this.resting = true;
+          this.flanking = false;
+          this.moveTimer = 50 + Math.random() * 40;
+        }
+      }
+      // ── Idle: pack cohesion ──
+      else if (this.moveTimer <= 0) {
+        const pack = this.flockCenter('raptor', TILE * 6);
+        if (pack && pack.n >= 1 && Math.random() < 0.55) {
+          const pgx = Math.round(pack.x) + Math.round((Math.random()-0.5)*2);
+          const pgy = Math.round(pack.y) + Math.round((Math.random()-0.5)*2);
+          if (!this.moveToward(pgx, pgy, cfg.terrain)) this.wander(cfg.terrain);
+        } else {
+          this.wander(cfg.terrain);
+        }
+        this.moveTimer = 35 + Math.random() * 50;
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── T-REX AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'trex') {
+      this.wobble += this.charging ? 0.08 : (this.hunting ? 0.06 : 0.03);
+      this.hunger = Math.min(1, this.hunger + 0.00015);
+
+      if (this.roaring) {
+        this.roarTimer--;
+        if (this.roarTimer <= 0) this.roaring = false;
+      }
+
+      if (this.resting) {
+        if (this.moveTimer <= 0) this.resting = false;
+        this._finishMove(cfg); return;
+      }
+
+      const tHungry = this.hunger > 0.3;
+
+      // ── Find prey — apex predator ──
+      if (!this.hunting || !this.hunting.alive) {
+        this.hunting = null;
+        this.charging = false;
+        this.intimidating = false;
+        if (tHungry) {
+          // Prioritize nearest rather than biggest — the opportunist
+          let best = null, bestD = Infinity;
+          for (const a of animals) {
+            if (!a.alive || a.type === 'trex' || a.type === 'fish' || a.type === 'mega' || a.type === 'ptero') continue;
+            const d = this.distTo(a);
+            const range = a.type === 'bronto' ? TILE * 7 : TILE * 10;
+            if (d < range && d < bestD) { bestD = d; best = a; }
+          }
+          this.hunting = best;
+        }
+      }
+
+      // ── Hunt with intimidation → charge phases ──
+      if (this.hunting && this.hunting.alive) {
+        const dist = this.distTo(this.hunting);
+
+        // Phase 1: Intimidation — approach slowly, everything nearby flees
+        if (dist > TILE * 4 && !this.charging) {
+          this.intimidating = true;
+          if (this.moveTimer <= 0) {
+            this.moveToward(this.hunting.gx, this.hunting.gy, cfg.terrain);
+            this.moveTimer = 35 + Math.random() * 25;
+          }
+          // Occasional roar during approach
+          if (!this.roaring && Math.random() < 0.008) {
+            this.roaring = true;
+            this.roarTimer = 20;
+          }
+        }
+        // Phase 2: Charge — burst of speed
+        else {
+          this.intimidating = false;
+          this.charging = true;
+          if (this.moveTimer <= 0) {
+            // Predict prey position
+            let tgx = this.hunting.gx;
+            let tgy = this.hunting.gy;
+            if (this.hunting.fleeing) {
+              const pdx = Math.sign(this.hunting.tx - this.hunting.x);
+              const pdy = Math.sign(this.hunting.ty - this.hunting.y);
+              tgx += Math.round(pdx * 2);
+              tgy += Math.round(pdy * 2);
+            }
+            this.moveToward(tgx, tgy, cfg.terrain);
+            this.moveTimer = 18 + Math.random() * 14;
+          }
+        }
+
+        // Kill
+        if (dist < TILE * 1.3) {
+          this.hunting.alive = false;
+          this.killFlash = 1.2;
+          const mealSize = this.hunting.type === 'bronto' ? 0.6 : (this.hunting.type === 'bear' ? 0.45 : 0.35);
+          this.hunger = Math.max(0, this.hunger - mealSize);
+          this.roaring = true;
+          this.roarTimer = 35;
+          this.hunting = null;
+          this.charging = false;
+          this.resting = true;
+          this.moveTimer = 100 + Math.random() * 80;
+        }
+      }
+      // ── Idle: territorial patrol around home area ──
+      else if (this.moveTimer <= 0) {
+        this.charging = false;
+        this.intimidating = false;
+        // Drift back toward territory center
+        const distFromHome = Math.hypot(this.gx - this.patrolCenter.x, this.gy - this.patrolCenter.y);
+        if (distFromHome > 10 && Math.random() < 0.4) {
+          this.moveToward(this.patrolCenter.x, this.patrolCenter.y, cfg.terrain);
+        } else {
+          this.wander(cfg.terrain);
+        }
+        // Occasional patrol roar
+        if (!this.roaring && Math.random() < 0.003) {
+          this.roaring = true;
+          this.roarTimer = 25;
+        }
+        this.moveTimer = 70 + Math.random() * 100;
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── BRONTO AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'bronto') {
+      this.wobble += this.grazing ? 0.015 : 0.025;
+      if (this.stomp > 0) this.stomp -= 0.02;
+
+      // ── Detect T-Rex — brontos get nervous but don't flee fast ──
+      const bTrex = this.nearest('trex', TILE * 5);
+      if (bTrex && !this.fleeing) {
+        this.fleeing = true;
+        this.grazing = false;
+        this.stomp = 0.8; // distress stomp
+      }
+      if (bTrex && this.fleeing) {
+        // Slow, lumbering retreat — not panicked
+        if (this.moveTimer <= 0) {
+          this.moveAway(bTrex.gx, bTrex.gy, cfg.terrain);
+          this.moveTimer = 60 + Math.random() * 40;
+        }
+      } else {
+        this.fleeing = false;
+
+        // ── Grazing ──
+        if (this.grazing) {
+          this.grazeTimer--;
+          if (this.grazeTimer <= 0) this.grazing = false;
+          // Head sway while grazing
+          this.headSwaying = true;
+          if (this.moveTimer <= 0) {
+            this.tx = this.gx * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.5;
+            this.ty = this.gy * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.5;
+            this.moveTimer = 60 + Math.random() * 50;
+            // Occasional stomp while shifting weight
+            if (Math.random() < 0.1) this.stomp = 0.3;
+          }
+        }
+        else if (this.moveTimer <= 0) {
+          this.headSwaying = false;
+          if (Math.random() < 0.25) {
+            this.grazing = true;
+            this.grazeTimer = 150 + Math.random() * 300;
+            this.moveTimer = 60;
+          } else {
+            // Herd behavior — brontos stick together
+            const herd = this.flockCenter('bronto', TILE * 10);
+            if (herd && herd.n >= 1 && Math.random() < 0.55) {
+              const hgx = Math.round(herd.x) + Math.round((Math.random()-0.5)*3);
+              const hgy = Math.round(herd.y) + Math.round((Math.random()-0.5)*3);
+              if (!this.moveToward(hgx, hgy, cfg.terrain)) this.wander(cfg.terrain);
+            }
+            // Slow migration — gently prefer one direction for a while
+            else {
+              const migAngle = Math.sin(dayTime * 0.00005 + this.patrolAngle) * Math.PI;
+              const dx = Math.round(Math.cos(migAngle));
+              const dy = Math.round(Math.sin(migAngle));
+              if (!this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain)) this.wander(cfg.terrain);
+            }
+            this.moveTimer = 100 + Math.random() * 200;
+            // Ground stomp when walking
+            if (Math.random() < 0.15) this.stomp = 0.4;
+          }
+        }
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── PTERODACTYL AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'ptero') {
+      const terrain = cfg.terrain; // -1 = any non-void
+
+      // ── Altitude transitions ──
+      if (this.soaring || this.diveTarget) {
+        this.altitude = Math.min(1, this.altitude + 0.02);
+      } else {
+        this.altitude = Math.max(0, this.altitude - 0.03);
+      }
+      this.wobble += this.soaring ? 0.05 : (this.diveTarget ? 0.12 : 0.03);
+
+      // ── Flee from T-Rex when grounded ──
+      if (!this.soaring && !this.diveTarget) {
+        const pTrex = this.nearest('trex', TILE * 5);
+        if (pTrex) {
+          this.soaring = true; // take flight!
+          this.moveTimer = 5;
+        }
+      }
+
+      // ── Diving for fish ──
+      if (this.diveTarget) {
+        if (!this.diveTarget.alive) {
+          this.diveTarget = null;
+          this.soaring = true;
+          this.moveTimer = 20;
+        } else {
+          if (this.moveTimer <= 0) {
+            this.moveToward(this.diveTarget.gx, this.diveTarget.gy, terrain);
+            this.moveTimer = 6 + Math.random() * 6;
+          }
+          if (this.distTo(this.diveTarget) < TILE * 0.8) {
+            this.diveTarget.alive = false;
+            this.killFlash = 0.5;
+            this.diveTarget = null;
+            this.soaring = true;
+            // Remember nest — return to last perch
+            this.moveTimer = 25;
+          }
+        }
+      }
+      // ── Soaring — thermal circles + scanning for fish ──
+      else if (this.soaring) {
+        const fish = this.nearest('fish', TILE * 12);
+        if (fish && Math.random() < 0.1) {
+          this.diveTarget = fish;
+          this.soaring = false;
+        }
+
+        if (this.moveTimer <= 0) {
+          // Smooth thermal circling — maintain a consistent arc
+          this.soarAngle += 0.15 + Math.random() * 0.15;
+          const radius = 2 + Math.sin(this.soarAngle * 0.3) * 1;
+          const dx = Math.round(Math.cos(this.soarAngle) * radius);
+          const dy = Math.round(Math.sin(this.soarAngle) * radius);
+          if (!this.tryMove(this.gx + dx, this.gy + dy, terrain)) {
+            // If blocked, reverse circle direction
+            this.soarAngle += Math.PI * 0.5;
+            this.wander(terrain);
+          }
+          this.moveTimer = 15 + Math.random() * 20;
+        }
+
+        // Occasional decision to perch
+        if (Math.random() < 0.002 && grid[this.gy]?.[this.gx] === 1) {
+          this.soaring = false;
+          this.nestTile = { x: this.gx, y: this.gy };
+          this.moveTimer = 60 + Math.random() * 80;
+        }
+      }
+      // ── Perching on land ──
+      else if (this.moveTimer <= 0) {
+        if (Math.random() < 0.25) {
+          this.soaring = true;
+        }
+        // Return to nest tile if we have one
+        else if (this.nestTile && Math.hypot(this.gx - this.nestTile.x, this.gy - this.nestTile.y) > 3) {
+          this.moveToward(this.nestTile.x, this.nestTile.y, terrain);
+          this.moveTimer = 30 + Math.random() * 20;
+        } else {
+          this.tx = this.gx * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.3;
+          this.ty = this.gy * TILE + TILE/2 + (Math.random()-0.5) * TILE * 0.3;
+          this.moveTimer = 40 + Math.random() * 60;
+        }
+      }
+    }
+
+    // ════════════════════════════════════
+    // ── MEGALODON AI ──
+    // ════════════════════════════════════
+    else if (this.type === 'mega') {
+      this.wobble += this.hunting ? 0.08 : 0.05;
+      this.hunger = Math.min(1, this.hunger + 0.0002);
+
+      // ── Submerged (deep dive — temporarily invisible) ──
+      if (this.submerged) {
+        this.submergeTimer--;
+        if (this.submergeTimer <= 0) {
+          this.submerged = false;
+          this.surfacing = true;
+          this.moveTimer = 15;
+        }
+        this.opacity = Math.max(0.1, this.opacity - 0.02);
+        this._finishMove(cfg); return;
+      } else {
+        if (this.opacity < 1) this.opacity = Math.min(1, this.opacity + 0.02);
+      }
+
+      if (this.surfacing) {
+        this.moveTimer--;
+        if (this.moveTimer <= 0) this.surfacing = false;
+      }
+
+      const mHungry = this.hunger > 0.3;
+
+      // ── Hunt fish ──
+      if (!this.hunting || !this.hunting.alive) {
+        this.hunting = null;
+        this.circling = false;
+        if (mHungry) {
+          this.hunting = this.nearest('fish', TILE * 9);
+        }
+      }
+
+      if (this.hunting && this.hunting.alive) {
+        const dist = this.distTo(this.hunting);
+
+        // Circling phase — orbit prey before striking
+        if (dist > TILE * 2.5 && !this.circling && Math.random() < 0.02) {
+          this.circling = true;
+          this.circleTimer = 30 + Math.random() * 40;
+        }
+
+        if (this.circling) {
+          this.circleTimer--;
+          if (this.circleTimer <= 0 || dist < TILE * 2) this.circling = false;
+          if (this.moveTimer <= 0) {
+            // Orbit: move perpendicular to prey
+            const dx = this.hunting.gx - this.gx;
+            const dy = this.hunting.gy - this.gy;
+            const perpX = Math.sign(-dy);
+            const perpY = Math.sign(dx);
+            if (!this.tryMove(this.gx+perpX, this.gy+perpY, cfg.terrain)) {
+              this.moveToward(this.hunting.gx, this.hunting.gy, cfg.terrain);
+            }
+            this.moveTimer = 15 + Math.random() * 10;
+          }
+        } else if (this.moveTimer <= 0) {
+          // Direct pursuit — accelerate when close
+          this.moveToward(this.hunting.gx, this.hunting.gy, cfg.terrain);
+          this.moveTimer = dist < TILE * 2 ? 8 + Math.random() * 6 : 14 + Math.random() * 12;
+        }
+
+        if (dist < TILE * 1.0) {
+          this.hunting.alive = false;
+          this.killFlash = 0.7;
+          this.hunger = Math.max(0, this.hunger - 0.25);
+          this.hunting = null;
+          this.surfacing = true;
+          this.moveTimer = 20 + Math.random() * 15;
+        }
+      }
+      // ── Patrol deep water ──
+      else if (this.moveTimer <= 0) {
+        // Occasional deep dive
+        if (Math.random() < 0.01) {
+          this.submerged = true;
+          this.submergeTimer = 50 + Math.random() * 60;
+          // Move several tiles while submerged
+          for (let i = 0; i < 3; i++) this.wander(cfg.terrain);
+          this._finishMove(cfg); return;
+        }
+
+        const dirs = [[-1,0],[1,0],[0,-1],[0,1],[1,1],[-1,-1],[1,-1],[-1,1]];
+        const deep = dirs.filter(([dx,dy]) => {
+          const nx = this.gx+dx, ny = this.gy+dy;
+          if (!validTile(nx, ny, 2)) return false;
+          let wn = 0;
+          for (const [ex,ey] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            if (validTile(nx+ex, ny+ey, 2)) wn++;
+          }
+          return wn >= 3;
+        });
+        // Patrol with smooth directional consistency
+        this.patrolAngle += (Math.random() - 0.5) * 0.6;
+        const pdx = Math.round(Math.cos(this.patrolAngle));
+        const pdy = Math.round(Math.sin(this.patrolAngle));
+        if (deep.some(([dx,dy]) => dx === pdx && dy === pdy)) {
+          this.tryMove(this.gx+pdx, this.gy+pdy, cfg.terrain);
+        } else if (deep.length > 0) {
+          const [dx,dy] = deep[Math.floor(Math.random()*deep.length)];
+          this.tryMove(this.gx+dx, this.gy+dy, cfg.terrain);
+          this.patrolAngle = Math.atan2(dy, dx);
+        } else {
+          this.wander(cfg.terrain);
+        }
+        this.moveTimer = 35 + Math.random() * 55;
+      }
+    }
+
+    this._finishMove(cfg);
+  }
+
+  _finishMove(cfg) {
+    // Smooth move — speed varies by state
+    let moveSpeed = cfg.speed * 0.15;
+    if (this.type === 'bear') {
+      if (this.sleeping) moveSpeed = cfg.speed * 0.02;
+      else if (this.hunting && this.stalking) moveSpeed = cfg.speed * 0.08;
+      else if (this.hunting && this.elder) moveSpeed = cfg.speed * 0.3;
+      else if (this.hunting) moveSpeed = cfg.speed * 0.25;
+      else if (this.fleeing) moveSpeed = cfg.speed * 0.28;
+      else if (this.resting) moveSpeed = cfg.speed * 0.05;
+    } else if (this.type === 'deer') {
+      if (this.fleeing) moveSpeed = cfg.speed * 0.38;
+      else if (this.alert) moveSpeed = cfg.speed * 0.01;
+      else if (this.drinking) moveSpeed = cfg.speed * 0.03;
+      else if (this.grazing) moveSpeed = cfg.speed * 0.05;
+    } else if (this.type === 'fish') {
+      if (this.darting) moveSpeed = cfg.speed * 0.45;
+      else if (this.fleeing) moveSpeed = cfg.speed * 0.35;
+      else if (this.feeding) moveSpeed = cfg.speed * 0.04;
+    } else if (this.type === 'raptor') {
+      if (this.hunting && this.flanking) moveSpeed = cfg.speed * 0.3;
+      else if (this.hunting) moveSpeed = cfg.speed * 0.38;
+      else if (this.fleeing) moveSpeed = cfg.speed * 0.42;
+      else if (this.calling) moveSpeed = cfg.speed * 0.05;
+      else if (this.resting) moveSpeed = cfg.speed * 0.05;
+    } else if (this.type === 'trex') {
+      if (this.charging) moveSpeed = cfg.speed * 0.35;
+      else if (this.intimidating) moveSpeed = cfg.speed * 0.15;
+      else if (this.roaring) moveSpeed = cfg.speed * 0.02;
+      else if (this.resting) moveSpeed = cfg.speed * 0.03;
+    } else if (this.type === 'bronto') {
+      if (this.grazing) moveSpeed = cfg.speed * 0.03;
+      else if (this.fleeing) moveSpeed = cfg.speed * 0.08;
+    } else if (this.type === 'ptero') {
+      if (this.diveTarget) moveSpeed = cfg.speed * 0.45;
+      else if (this.soaring) moveSpeed = cfg.speed * 0.2;
+      else moveSpeed = cfg.speed * 0.05;
+    } else if (this.type === 'mega') {
+      if (this.hunting && !this.circling) moveSpeed = cfg.speed * 0.35;
+      else if (this.circling) moveSpeed = cfg.speed * 0.2;
+      else if (this.surfacing) moveSpeed = cfg.speed * 0.05;
+      else if (this.submerged) moveSpeed = cfg.speed * 0.1;
+    }
+
+    this.x += (this.tx - this.x) * moveSpeed;
+    this.y += (this.ty - this.y) * moveSpeed;
+
+    // Terrain check (supports terrain:-1 for flying creatures)
+    const cgx = Math.floor(this.x / TILE);
+    const cgy = Math.floor(this.y / TILE);
+    if (!validTile(cgx, cgy, cfg.terrain)) {
+      if (validTile(this.gx, this.gy, cfg.terrain)) {
+        this.tx = this.gx * TILE + TILE / 2;
+        this.ty = this.gy * TILE + TILE / 2;
+      } else {
+        this.alive = false;
+      }
+    }
+  }
+
+  draw(ctx, nightFactor) {
+    const cfg = ANIMAL_TYPES[this.type];
+    const s = cfg.size;
+    const bob = Math.sin(this.wobble) * 1.2;
+
+    ctx.save();
+    ctx.globalAlpha = this.opacity * (0.7 + 0.3 * (1 - nightFactor));
+    ctx.translate(this.x, this.y + bob);
+
+    if (this.type === 'fish') {
+      // Small fish shape
+      ctx.rotate(this.angle);
+      ctx.fillStyle = cfg.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s, s * 0.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Tail
+      ctx.beginPath();
+      ctx.moveTo(-s, 0);
+      ctx.lineTo(-s - 3, -2.5);
+      ctx.lineTo(-s - 3, 2.5);
+      ctx.closePath();
+      ctx.fill();
+    } else if (this.type === 'bear') {
+      // Elder scale: grows to 2x
+      const elderScale = this.elder ? 1 + this.elderGrow : 1;
+      const es = s * elderScale;
+
+      // Kill flash — brief red glow (bigger for elders)
+      if (this.killFlash > 0) {
+        const flashColor = this.elder ? `rgba(140,30,20,${this.killFlash * 0.8})` : `rgba(180,60,40,${this.killFlash * 0.6})`;
+        ctx.shadowColor = flashColor;
+        ctx.shadowBlur = this.elder ? 25 : 15;
+      }
+
+      // Elder aura — subtle dark halo
+      if (this.elder && this.elderGrow > 0.5) {
+        ctx.fillStyle = `rgba(40,25,20,${0.15 * this.elderGrow})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, es * 1.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Color: elders are darker, almost black-brown
+      const bearColor = this.elder ? '#3a2820' : (this.hunting ? '#6a4a38' : cfg.color);
+      ctx.fillStyle = bearColor;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, es, es * 0.75, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Head
+      ctx.beginPath();
+      ctx.arc(Math.cos(this.angle) * es * 0.6, Math.sin(this.angle) * es * 0.6 - 1, es * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Ears
+      const hx = Math.cos(this.angle) * es * 0.6;
+      const hy = Math.sin(this.angle) * es * 0.6 - 1;
+      const earSize = this.elder ? 2.5 : 1.8;
+      ctx.beginPath();
+      ctx.arc(hx - 2.5 * elderScale, hy - 3 * elderScale, earSize, 0, Math.PI * 2);
+      ctx.arc(hx + 2.5 * elderScale, hy - 3 * elderScale, earSize, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Elder scar marks — two small slash lines across the face
+      if (this.elder && this.elderGrow > 0.8) {
+        ctx.strokeStyle = `rgba(120,70,50,${0.6 * this.elderGrow})`;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx - 3, hy + 1);
+        ctx.lineTo(hx + 1, hy - 1);
+        ctx.moveTo(hx - 2, hy + 3);
+        ctx.lineTo(hx + 2, hy + 1);
+        ctx.stroke();
+      }
+
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    } else if (this.type === 'deer') {
+      // Elegant deer shape — paler when fleeing
+      ctx.fillStyle = this.fleeing ? '#d4b896' : cfg.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s, s * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Head
+      const hx = Math.cos(this.angle) * s * 0.7;
+      const hy = Math.sin(this.angle) * s * 0.7;
+      ctx.beginPath();
+      ctx.arc(hx, hy - 1.5, s * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      // Antlers (tiny lines)
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(hx - 1, hy - 3.5);
+      ctx.lineTo(hx - 3, hy - 7);
+      ctx.moveTo(hx - 3, hy - 5.5);
+      ctx.lineTo(hx - 5, hy - 6.5);
+      ctx.moveTo(hx + 1, hy - 3.5);
+      ctx.lineTo(hx + 3, hy - 7);
+      ctx.moveTo(hx + 3, hy - 5.5);
+      ctx.lineTo(hx + 5, hy - 6.5);
+      ctx.stroke();
+    }
+    // ── RAPTOR ──
+    else if (this.type === 'raptor') {
+      if (this.killFlash > 0) {
+        ctx.shadowColor = `rgba(160,80,30,${this.killFlash * 0.6})`;
+        ctx.shadowBlur = 12;
+      }
+      ctx.rotate(this.angle);
+      ctx.fillStyle = this.fleeing ? '#6a7858' : (this.hunting ? '#4a5638' : cfg.color);
+      // Sleek body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 1.2, s * 0.35, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Head
+      ctx.beginPath();
+      ctx.arc(s * 0.9, 0, s * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      // Snout
+      ctx.beginPath();
+      ctx.moveTo(s * 1.05, -1.2);
+      ctx.lineTo(s * 1.6, 0);
+      ctx.lineTo(s * 1.05, 1.2);
+      ctx.closePath();
+      ctx.fill();
+      // Tail — curved
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-s * 1.0, 0);
+      ctx.quadraticCurveTo(-s * 1.7, -s * 0.5, -s * 2.2, -s * 0.2);
+      ctx.stroke();
+      // Eye
+      ctx.fillStyle = '#cc6630';
+      ctx.beginPath();
+      ctx.arc(s * 1.0, -0.7, 0.7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    }
+    // ── T-REX ──
+    else if (this.type === 'trex') {
+      if (this.killFlash > 0) {
+        ctx.shadowColor = `rgba(180,40,30,${this.killFlash * 0.7})`;
+        ctx.shadowBlur = 25;
+      }
+      // Roar aura
+      if (this.roaring) {
+        ctx.fillStyle = `rgba(120,40,20,${0.1 + Math.sin(this.wobble * 3) * 0.05})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, s * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = this.hunting ? '#3a3028' : cfg.color;
+      // Massive body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s, s * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Big head
+      const thx = Math.cos(this.angle) * s * 0.7;
+      const thy = Math.sin(this.angle) * s * 0.7;
+      ctx.beginPath();
+      ctx.ellipse(thx, thy, s * 0.5, s * 0.4, this.angle, 0, Math.PI * 2);
+      ctx.fill();
+      // Jaw
+      const jx = thx + Math.cos(this.angle) * s * 0.35;
+      const jy = thy + Math.sin(this.angle) * s * 0.35;
+      ctx.beginPath();
+      ctx.arc(jx, jy, s * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      // Tiny arms
+      ctx.strokeStyle = '#3a3530';
+      ctx.lineWidth = 0.8;
+      const tax = Math.cos(this.angle + 0.6) * s * 0.4;
+      const tay = Math.sin(this.angle + 0.6) * s * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(tax, tay);
+      ctx.lineTo(tax + Math.cos(this.angle) * 3, tay + Math.sin(this.angle) * 3 - 2);
+      ctx.stroke();
+      // Thick tail
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 3;
+      const ttx = -Math.cos(this.angle) * s * 0.8;
+      const tty = -Math.sin(this.angle) * s * 0.8;
+      ctx.beginPath();
+      ctx.moveTo(ttx, tty);
+      ctx.quadraticCurveTo(
+        ttx - Math.cos(this.angle) * s * 0.8, tty - Math.sin(this.angle) * s * 0.8 + 4,
+        ttx - Math.cos(this.angle) * s * 1.4, tty - Math.sin(this.angle) * s * 1.4
+      );
+      ctx.stroke();
+      // Red eye
+      ctx.fillStyle = '#aa2020';
+      ctx.beginPath();
+      ctx.arc(thx + Math.cos(this.angle + 0.4) * s * 0.25, thy + Math.sin(this.angle + 0.4) * s * 0.25 - 2, 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    }
+    // ── BRONTO ──
+    else if (this.type === 'bronto') {
+      ctx.fillStyle = this.grazing ? '#908878' : cfg.color;
+      // Large round body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 0.8, s * 0.6, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Long neck
+      const nAngle = this.angle;
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(nAngle) * s * 0.5, Math.sin(nAngle) * s * 0.5);
+      ctx.quadraticCurveTo(
+        Math.cos(nAngle) * s * 1.2, Math.sin(nAngle) * s * 1.2 - 6,
+        Math.cos(nAngle) * s * 1.6, Math.sin(nAngle) * s * 1.6 - 4
+      );
+      ctx.stroke();
+      // Small head
+      const bhx = Math.cos(nAngle) * s * 1.6;
+      const bhy = Math.sin(nAngle) * s * 1.6 - 4;
+      ctx.fillStyle = cfg.color;
+      ctx.beginPath();
+      ctx.arc(bhx, bhy, s * 0.2, 0, Math.PI * 2);
+      ctx.fill();
+      // Long tail
+      ctx.strokeStyle = cfg.color;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-Math.cos(nAngle) * s * 0.6, -Math.sin(nAngle) * s * 0.6);
+      ctx.quadraticCurveTo(
+        -Math.cos(nAngle) * s * 1.2, -Math.sin(nAngle) * s * 1.2 + 3,
+        -Math.cos(nAngle) * s * 1.8, -Math.sin(nAngle) * s * 1.8 + 1
+      );
+      ctx.stroke();
+      // Eye
+      ctx.fillStyle = '#5a5040';
+      ctx.beginPath();
+      ctx.arc(bhx + 1, bhy - 1, 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // ── PTERODACTYL ──
+    else if (this.type === 'ptero') {
+      if (this.killFlash > 0) {
+        ctx.shadowColor = `rgba(180,150,50,${this.killFlash * 0.5})`;
+        ctx.shadowBlur = 10;
+      }
+      const flying = this.soaring || this.diveTarget;
+      ctx.fillStyle = flying ? cfg.color : '#9a8860';
+      // Body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 0.5, s * 0.3, this.angle, 0, Math.PI * 2);
+      ctx.fill();
+      // Pointed head/beak
+      const phx = Math.cos(this.angle) * s * 0.5;
+      const phy = Math.sin(this.angle) * s * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(phx, phy);
+      ctx.lineTo(phx + Math.cos(this.angle) * s * 0.7, phy + Math.sin(this.angle) * s * 0.7);
+      ctx.lineTo(phx + Math.cos(this.angle + 0.3) * s * 0.2, phy + Math.sin(this.angle + 0.3) * s * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      if (flying) {
+        // Wings — two angled lines with membrane
+        const wingFlap = Math.sin(this.wobble * 2) * 0.4;
+        const perpX = -Math.sin(this.angle);
+        const perpY = Math.cos(this.angle);
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = 1;
+        // Left wing
+        const lw1x = perpX * s * 1.8;
+        const lw1y = perpY * s * 1.8 + wingFlap * s;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(perpX * s * 0.9, perpY * s * 0.9 + wingFlap * s * 0.5, lw1x, lw1y);
+        ctx.stroke();
+        // Wing membrane
+        ctx.fillStyle = `rgba(176,152,104,0.25)`;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(this.angle) * s * 0.3, Math.sin(this.angle) * s * 0.3);
+        ctx.lineTo(lw1x, lw1y);
+        ctx.lineTo(-Math.cos(this.angle) * s * 0.3, -Math.sin(this.angle) * s * 0.3);
+        ctx.closePath();
+        ctx.fill();
+        // Right wing
+        const rw1x = -perpX * s * 1.8;
+        const rw1y = -perpY * s * 1.8 - wingFlap * s;
+        ctx.strokeStyle = cfg.color;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-perpX * s * 0.9, -perpY * s * 0.9 - wingFlap * s * 0.5, rw1x, rw1y);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(176,152,104,0.25)`;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(this.angle) * s * 0.3, Math.sin(this.angle) * s * 0.3);
+        ctx.lineTo(rw1x, rw1y);
+        ctx.lineTo(-Math.cos(this.angle) * s * 0.3, -Math.sin(this.angle) * s * 0.3);
+        ctx.closePath();
+        ctx.fill();
+        // Shadow on ground
+        ctx.fillStyle = 'rgba(0,0,0,0.06)';
+        ctx.beginPath();
+        ctx.ellipse(3, 8, s * 1.2, s * 0.3, this.angle, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Folded wings (perching)
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = 0.8;
+        const perpX = -Math.sin(this.angle);
+        const perpY = Math.cos(this.angle);
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(perpX * s * 0.6 - Math.cos(this.angle) * s * 0.4, perpY * s * 0.6 - Math.sin(this.angle) * s * 0.4);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(-perpX * s * 0.6 - Math.cos(this.angle) * s * 0.4, -perpY * s * 0.6 - Math.sin(this.angle) * s * 0.4);
+        ctx.stroke();
+      }
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    }
+    // ── MEGALODON ──
+    else if (this.type === 'mega') {
+      if (this.killFlash > 0) {
+        ctx.shadowColor = `rgba(60,80,120,${this.killFlash * 0.6})`;
+        ctx.shadowBlur = 18;
+      }
+      ctx.rotate(this.angle);
+      ctx.fillStyle = this.hunting ? '#2a3848' : cfg.color;
+      // Large shark body
+      ctx.beginPath();
+      ctx.ellipse(0, 0, s * 1.3, s * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Head — pointed
+      ctx.beginPath();
+      ctx.moveTo(s * 1.0, -s * 0.3);
+      ctx.lineTo(s * 1.8, 0);
+      ctx.lineTo(s * 1.0, s * 0.3);
+      ctx.closePath();
+      ctx.fill();
+      // Dorsal fin
+      ctx.fillStyle = this.surfacing ? '#4a5868' : cfg.color;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.1, -s * 0.4);
+      ctx.lineTo(s * 0.3, -s * 1.0);
+      ctx.lineTo(s * 0.7, -s * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      // Tail fin
+      ctx.beginPath();
+      ctx.moveTo(-s * 1.1, 0);
+      ctx.lineTo(-s * 1.7, -s * 0.6);
+      ctx.lineTo(-s * 1.3, 0);
+      ctx.lineTo(-s * 1.7, s * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      // Eye
+      ctx.fillStyle = '#1a1a2a';
+      ctx.beginPath();
+      ctx.arc(s * 0.7, -s * 0.15, 1, 0, Math.PI * 2);
+      ctx.fill();
+      // Gill lines
+      ctx.strokeStyle = 'rgba(30,40,50,0.3)';
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(s * 0.4, -s * 0.2);
+      ctx.lineTo(s * 0.4, s * 0.15);
+      ctx.moveTo(s * 0.25, -s * 0.18);
+      ctx.lineTo(s * 0.25, s * 0.12);
+      ctx.stroke();
+      ctx.shadowColor = 'transparent';
+      ctx.shadowBlur = 0;
+    }
+
+    ctx.restore();
+  }
+}
+
+// ── Particles (dust motes / fireflies) ──
+let particles = [];
+class Particle {
+  constructor() {
+    this.reset();
+    this.y = Math.random() * canvas.height;
+  }
+  reset() {
+    this.x = Math.random() * canvas.width;
+    this.y = -5;
+    this.vx = (Math.random() - 0.5) * 0.3;
+    this.vy = 0.15 + Math.random() * 0.3;
+    this.size = 1 + Math.random() * 2;
+    this.opacity = 0.1 + Math.random() * 0.25;
+    this.life = 400 + Math.random() * 600;
+    this.maxLife = this.life;
+    this.flicker = Math.random() * Math.PI * 2;
+  }
+  update() {
+    this.x += this.vx + Math.sin(this.flicker) * 0.1;
+    this.y += this.vy;
+    this.flicker += 0.02;
+    this.life--;
+    if (this.life <= 0 || this.y > canvas.height + 10) this.reset();
+  }
+  draw(ctx, nightFactor) {
+    const fade = Math.min(1, this.life / (this.maxLife * 0.2)) * Math.min(1, (this.maxLife - this.life) / 60);
+    ctx.save();
+    if (nightFactor > 0.4) {
+      // Fireflies at night
+      ctx.fillStyle = `rgba(220, 210, 160, ${this.opacity * fade * nightFactor * 1.5})`;
+      ctx.shadowColor = 'rgba(220, 210, 140, 0.4)';
+      ctx.shadowBlur = 8;
+    } else {
+      ctx.fillStyle = `rgba(200, 195, 180, ${this.opacity * fade * 0.5})`;
+    }
+    ctx.beginPath();
+    ctx.arc(this.x, this.y, this.size * (nightFactor > 0.4 ? 1.2 : 0.8), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+for (let i = 0; i < 60; i++) particles.push(new Particle());
+
+// ── Water shimmer state ──
+let waterTime = 0;
+
+// ── Seeded random for tile variation ──
+function tileHash(x, y) {
+  let h = (x * 374761393 + y * 668265263 + 1274126177) | 0;
+  h = ((h ^ (h >> 13)) * 1274126177) | 0;
+  return (h ^ (h >> 16)) >>> 0;
+}
+
+// ── Drawing ──
+function drawTile(x, y, type, nightFactor) {
+  const px = x * TILE;
+  const py = y * TILE;
+  const hash = tileHash(x, y);
+  const variation = (hash % 1000) / 1000;
+
+  if (type === 0) {
+    // Void
+    const ci = hash % COLORS.void.length;
+    ctx.fillStyle = COLORS.void[ci];
+    ctx.fillRect(px, py, TILE, TILE);
+    return;
+  }
+
+  if (type === 1) {
+    // Land
+    const ci = hash % COLORS.land.length;
+    const baseColor = COLORS.land[ci];
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(px, py, TILE, TILE);
+
+    // Subtle grass texture
+    if (variation > 0.6) {
+      ctx.fillStyle = 'rgba(100,120,80,0.12)';
+      const gx = px + (hash % 20);
+      const gy = py + ((hash >> 4) % 20);
+      ctx.fillRect(gx, gy, 2, 2);
+    }
+    if (variation > 0.3 && variation < 0.5) {
+      ctx.fillStyle = 'rgba(80,100,60,0.08)';
+      ctx.fillRect(px + ((hash >> 2) % 16), py + ((hash >> 6) % 16), 3, 1);
+    }
+
+    // Edge hints
+    if (y > 0 && grid[y-1][x] !== 1) {
+      ctx.fillStyle = 'rgba(90,100,70,0.15)';
+      ctx.fillRect(px, py, TILE, 2);
+    }
+    if (y < ROWS-1 && grid[y+1][x] !== 1) {
+      ctx.fillStyle = 'rgba(50,60,40,0.2)';
+      ctx.fillRect(px, py + TILE - 2, TILE, 2);
+    }
+  }
+
+  if (type === 2) {
+    // Sea — layered wave rendering
+    const ci = hash % COLORS.sea.length;
+    const baseColor = COLORS.sea[ci];
+    ctx.fillStyle = baseColor;
+    ctx.fillRect(px, py, TILE, TILE);
+
+    // Count water neighbors for depth calculation
+    let waterNeighbors = 0;
+    for (const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+      const nx = x+dx, ny = y+dy;
+      if (nx>=0 && nx<COLS && ny>=0 && ny<ROWS && grid[ny][nx] === 2) waterNeighbors++;
+    }
+    const isDeep = waterNeighbors === 4;
+    const isShore = waterNeighbors < 4;
+
+    // Deep water darkening
+    if (isDeep) {
+      ctx.fillStyle = 'rgba(20,40,55,0.12)';
+      ctx.fillRect(px, py, TILE, TILE);
+    }
+
+    // Layered shimmer — two overlapping slow waves
+    const shimmer1 = Math.sin(waterTime * 0.6 + x * 0.7 + y * 0.5) * 0.5 + 0.5;
+    const shimmer2 = Math.sin(waterTime * 0.4 + x * 0.3 - y * 0.8 + 1.2) * 0.5 + 0.5;
+    const shimmer3 = Math.sin(waterTime * 1.1 + x * 1.2 + y * 0.2 + 3.7) * 0.5 + 0.5;
+
+    // Primary shimmer glow
+    ctx.fillStyle = `rgba(130,185,210,${0.03 + shimmer1 * 0.05})`;
+    ctx.fillRect(px, py, TILE, TILE);
+
+    // Secondary deeper shimmer
+    ctx.fillStyle = `rgba(90,150,180,${0.02 + shimmer2 * 0.04})`;
+    ctx.fillRect(px, py, TILE, TILE);
+
+    // Caustic light ripple — small dappled highlights
+    if (shimmer3 > 0.7) {
+      const cx = px + (hash % 18) + 4;
+      const cy = py + ((hash >> 3) % 18) + 4;
+      const cr = 2 + shimmer3 * 3;
+      ctx.fillStyle = `rgba(180,220,240,${(shimmer3 - 0.7) * 0.15})`;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, cr, cr * 0.6, waterTime * 0.3 + variation, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wave line 1 — primary rolling wave
+    const wave1Alpha = 0.06 + shimmer1 * 0.06;
+    ctx.strokeStyle = `rgba(160,205,225,${wave1Alpha})`;
+    ctx.lineWidth = 0.8;
+    const w1y = py + TILE * 0.3 + Math.sin(waterTime * 0.7 + x * 0.5 + y * 0.2) * 2.5;
+    ctx.beginPath();
+    ctx.moveTo(px - 1, w1y);
+    ctx.bezierCurveTo(
+      px + TILE * 0.25, w1y + 2.5 * shimmer1,
+      px + TILE * 0.75, w1y - 1.5 * shimmer2,
+      px + TILE + 1, w1y + 1
+    );
+    ctx.stroke();
+
+    // Wave line 2 — secondary, offset, slightly thinner
+    const wave2Alpha = 0.04 + shimmer2 * 0.05;
+    ctx.strokeStyle = `rgba(140,190,215,${wave2Alpha})`;
+    ctx.lineWidth = 0.6;
+    const w2y = py + TILE * 0.65 + Math.sin(waterTime * 0.5 + x * 0.4 - y * 0.3 + 2.1) * 2;
+    ctx.beginPath();
+    ctx.moveTo(px - 1, w2y);
+    ctx.bezierCurveTo(
+      px + TILE * 0.3, w2y - 1.8 * shimmer2,
+      px + TILE * 0.7, w2y + 2 * shimmer1,
+      px + TILE + 1, w2y - 0.5
+    );
+    ctx.stroke();
+
+    // Wave line 3 — faint, deep background wave (only on deep tiles)
+    if (isDeep) {
+      const wave3Alpha = 0.03 + shimmer3 * 0.03;
+      ctx.strokeStyle = `rgba(120,170,200,${wave3Alpha})`;
+      ctx.lineWidth = 0.4;
+      const w3y = py + TILE * 0.5 + Math.sin(waterTime * 0.35 + x * 0.6 + y * 0.7 + 4.5) * 1.5;
+      ctx.beginPath();
+      ctx.moveTo(px, w3y);
+      ctx.quadraticCurveTo(px + TILE * 0.5, w3y + 1.5 * shimmer3, px + TILE, w3y - 1);
+      ctx.stroke();
+    }
+
+    // Foam / white caps near shore
+    if (isShore) {
+      const foamPhase = Math.sin(waterTime * 0.9 + x * 1.5 + y * 0.8) * 0.5 + 0.5;
+      // Top shore foam
+      if (y > 0 && grid[y-1][x] === 1) {
+        const foamAlpha = 0.08 + foamPhase * 0.12;
+        ctx.fillStyle = `rgba(200,215,210,${foamAlpha})`;
+        const foamH = 2 + foamPhase * 2;
+        ctx.fillRect(px, py, TILE, foamH);
+        // Foam dots
+        if (foamPhase > 0.5) {
+          ctx.fillStyle = `rgba(220,230,225,${(foamPhase - 0.5) * 0.2})`;
+          const dotX = px + (hash % (TILE - 4)) + 2;
+          ctx.beginPath();
+          ctx.arc(dotX, py + foamH + 1, 1 + foamPhase * 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // Bottom shore foam
+      if (y < ROWS-1 && grid[y+1][x] === 1) {
+        const foamAlpha = 0.06 + foamPhase * 0.1;
+        ctx.fillStyle = `rgba(200,215,210,${foamAlpha})`;
+        const foamH = 2 + foamPhase * 1.5;
+        ctx.fillRect(px, py + TILE - foamH, TILE, foamH);
+      }
+      // Left shore foam
+      if (x > 0 && grid[y][x-1] === 1) {
+        const foamAlpha = 0.06 + foamPhase * 0.08;
+        ctx.fillStyle = `rgba(200,215,210,${foamAlpha})`;
+        const foamW = 2 + foamPhase * 1.5;
+        ctx.fillRect(px, py, foamW, TILE);
+      }
+      // Right shore foam
+      if (x < COLS-1 && grid[y][x+1] === 1) {
+        const foamAlpha = 0.05 + foamPhase * 0.07;
+        ctx.fillStyle = `rgba(200,215,210,${foamAlpha})`;
+        const foamW = 2 + foamPhase * 1.5;
+        ctx.fillRect(px + TILE - foamW, py, foamW, TILE);
+      }
+    }
+  }
+}
+
+function getDayNightFactor(t) {
+  // 0 = full day, 1 = full night
+  return (Math.sin(t * Math.PI * 2 / CYCLE_DURATION - Math.PI / 2) + 1) / 2;
+}
+
+function getTimeLabel(t) {
+  const phase = ((t % CYCLE_DURATION) / CYCLE_DURATION);
+  if (phase < 0.2) return 'dawn';
+  if (phase < 0.45) return 'day';
+  if (phase < 0.55) return 'dusk';
+  if (phase < 0.8) return 'night';
+  return 'late night';
+}
+
+function render(timestamp) {
+  dayTime = timestamp || 0;
+  waterTime = dayTime * 0.002;
+  const nightFactor = getDayNightFactor(dayTime);
+
+  // Night overlay color
+  const nightR = Math.floor(15 + nightFactor * 5);
+  const nightG = Math.floor(18 + nightFactor * 2);
+  const nightB = Math.floor(25 + nightFactor * 15);
+  const nightAlpha = nightFactor * 0.35;
+
+  // Draw tiles
+  for (let y = 0; y < ROWS; y++) {
+    for (let x = 0; x < COLS; x++) {
+      drawTile(x, y, grid[y][x], nightFactor);
+    }
+  }
+
+  // Night overlay
+  ctx.fillStyle = `rgba(${nightR},${nightG},${nightB},${nightAlpha})`;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Dawn/dusk tint
+  const duskFactor = Math.max(0, 1 - Math.abs(nightFactor - 0.5) * 4);
+  if (duskFactor > 0) {
+    ctx.fillStyle = `rgba(80,50,30,${duskFactor * 0.08})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Animals
+  animals = animals.filter(a => a.alive);
+  for (const animal of animals) {
+    animal.update();
+    animal.draw(ctx, nightFactor);
+  }
+
+  // Particles
+  for (const p of particles) {
+    p.update();
+    p.draw(ctx, nightFactor);
+  }
+
+  // Fog patches
+  drawFog(nightFactor);
+
+  // Update time display
+  document.getElementById('timeDisplay').textContent = getTimeLabel(dayTime);
+
+  requestAnimationFrame(render);
+}
+
+function drawFog(nightFactor) {
+  const t = dayTime * 0.0003;
+  for (let i = 0; i < 5; i++) {
+    const fx = (Math.sin(t + i * 1.7) * 0.5 + 0.5) * canvas.width;
+    const fy = (Math.cos(t * 0.7 + i * 2.3) * 0.5 + 0.5) * canvas.height;
+    const r = 150 + Math.sin(t + i) * 80;
+    const grad = ctx.createRadialGradient(fx, fy, 0, fx, fy, r);
+    const a = (0.02 + nightFactor * 0.03);
+    grad.addColorStop(0, `rgba(180,180,170,${a})`);
+    grad.addColorStop(1, 'rgba(180,180,170,0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(fx - r, fy - r, r * 2, r * 2);
+  }
+}
+
+// ── Tool / Input ──
+document.querySelectorAll('.tool').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.tool').forEach(t => t.classList.remove('active'));
+    el.classList.add('active');
+    currentTool = el.dataset.tool;
+    document.body.classList.toggle('eraser-mode', currentTool === 'erase');
+  });
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+  const keyMap = { '1': 'land', '2': 'sea', '3': 'fish', '4': 'bear', '5': 'deer', '6': 'raptor', '7': 'trex', '8': 'bronto', '9': 'ptero', '0': 'mega', 'e': 'erase', 'x': 'erase' };
+  if (keyMap[e.key]) {
+    currentTool = keyMap[e.key];
+    document.querySelectorAll('.tool').forEach(t => {
+      t.classList.toggle('active', t.dataset.tool === currentTool);
+    });
+    document.body.classList.toggle('eraser-mode', currentTool === 'erase');
+  }
+});
+
+function applyTool(mx, my) {
+  const gx = Math.floor(mx / TILE);
+  const gy = Math.floor(my / TILE);
+  if (gx < 0 || gx >= COLS || gy < 0 || gy >= ROWS) return;
+
+  if (hintShown) {
+    document.getElementById('hint').style.opacity = '0';
+    hintShown = false;
+  }
+
+  switch (currentTool) {
+    case 'land':
+      grid[gy][gx] = 1;
+      break;
+    case 'sea':
+      grid[gy][gx] = 2;
+      break;
+    case 'fish':
+      if (grid[gy][gx] === 2) {
+        animals.push(new Animal('fish', gx, gy));
+      } else {
+        // Auto-place water first
+        grid[gy][gx] = 2;
+        animals.push(new Animal('fish', gx, gy));
+      }
+      break;
+    case 'bear':
+      if (grid[gy][gx] === 1) {
+        animals.push(new Animal('bear', gx, gy));
+      } else {
+        grid[gy][gx] = 1;
+        animals.push(new Animal('bear', gx, gy));
+      }
+      break;
+    case 'deer':
+      if (grid[gy][gx] === 1) {
+        animals.push(new Animal('deer', gx, gy));
+      } else {
+        grid[gy][gx] = 1;
+        animals.push(new Animal('deer', gx, gy));
+      }
+      break;
+    case 'raptor':
+      if (grid[gy][gx] !== 1) grid[gy][gx] = 1;
+      animals.push(new Animal('raptor', gx, gy));
+      break;
+    case 'trex':
+      if (grid[gy][gx] !== 1) grid[gy][gx] = 1;
+      animals.push(new Animal('trex', gx, gy));
+      break;
+    case 'bronto':
+      if (grid[gy][gx] !== 1) grid[gy][gx] = 1;
+      animals.push(new Animal('bronto', gx, gy));
+      break;
+    case 'ptero':
+      if (grid[gy][gx] === 0) grid[gy][gx] = 1; // place on land if void
+      animals.push(new Animal('ptero', gx, gy));
+      break;
+    case 'mega':
+      if (grid[gy][gx] !== 2) grid[gy][gx] = 2;
+      animals.push(new Animal('mega', gx, gy));
+      break;
+    case 'erase':
+      grid[gy][gx] = 0;
+      // Remove animals on this tile
+      animals = animals.filter(a => !(a.gx === gx && a.gy === gy));
+      break;
+  }
+}
+
+canvas.addEventListener('mousedown', (e) => {
+  mouseDown = true;
+  applyTool(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('mousemove', (e) => {
+  if (mouseDown) applyTool(e.clientX, e.clientY);
+});
+
+canvas.addEventListener('mouseup', () => mouseDown = false);
+canvas.addEventListener('mouseleave', () => mouseDown = false);
+
+// Touch support
+canvas.addEventListener('touchstart', (e) => {
+  e.preventDefault();
+  mouseDown = true;
+  const t = e.touches[0];
+  applyTool(t.clientX, t.clientY);
+});
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (mouseDown) {
+    const t = e.touches[0];
+    applyTool(t.clientX, t.clientY);
+  }
+});
+canvas.addEventListener('touchend', () => mouseDown = false);
+
+// Resize
+window.addEventListener('resize', () => {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+});
+
+// ── Audio (elvish generative ambient) ──
+function initAudio() {
+  const ac = new (window.AudioContext || window.webkitAudioContext)();
+  const master = ac.createGain();
+  master.gain.value = 0.55;
+  master.connect(ac.destination);
+
+  // ── Long ethereal reverb ──
+  const convolver = ac.createConvolver();
+  const reverbLen = 5.5; // long hall — Rivendell-sized
+  const reverbBuf = ac.createBuffer(2, ac.sampleRate * reverbLen, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = reverbBuf.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      // Smooth exponential decay with early reflections
+      const t = i / data.length;
+      const early = t < 0.02 ? Math.sin(t * 500) * 0.3 : 0;
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, 1.8) * 0.7 + early;
+    }
+  }
+  convolver.buffer = reverbBuf;
+  const reverbGain = ac.createGain();
+  reverbGain.gain.value = 0.6; // very wet — cavernous
+  convolver.connect(reverbGain).connect(master);
+
+  const dryGain = ac.createGain();
+  dryGain.gain.value = 0.4;
+  dryGain.connect(master);
+
+  function toMix(node) {
+    node.connect(dryGain);
+    node.connect(convolver);
+  }
+
+  // ── Ethereal pad: Aeolian/Dorian modal chords ──
+  // Key of E minor — elvish, ancient, yearning
+  // Open voicings with perfect fifths and suspended tones
+  const chords = [
+    [82.41, 123.47, 164.81, 246.94, 329.63],  // Em:  E2  B2  E3  B3  E4
+    [87.31, 130.81, 196.00, 261.63, 392.00],   // F→C: F2  C3  G3  C4  G4  (Phrygian color)
+    [73.42, 110.00, 164.81, 220.00, 329.63],   // D→A: D2  A2  E3  A3  E4
+    [82.41, 130.81, 196.00, 246.94, 392.00],   // Em→G: E2  C3  G3  B3  G4
+    [92.50, 138.59, 185.00, 277.18, 369.99],   // F#m: F#2 C#3 F#3 C#4 F#4 (brief tension)
+    [82.41, 123.47, 164.81, 246.94, 329.63],   // Em:  resolve home
+  ];
+  let chordIdx = 0;
+  const padVoices = [];
+  const padFilter = ac.createBiquadFilter();
+  padFilter.type = 'lowpass';
+  padFilter.frequency.value = 500;
+  padFilter.Q.value = 0.5;
+  const padFilter2 = ac.createBiquadFilter();
+  padFilter2.type = 'lowpass';
+  padFilter2.frequency.value = 800;
+  padFilter2.Q.value = 0.3;
+  const padMaster = ac.createGain();
+  padMaster.gain.value = 0.055;
+  padFilter.connect(padFilter2).connect(padMaster);
+  toMix(padMaster);
+
+  // 5 voice pad — mix of sine and triangle for warmth
+  for (let i = 0; i < 5; i++) {
+    const osc = ac.createOscillator();
+    osc.type = i < 3 ? 'sine' : 'triangle';
+    osc.frequency.value = chords[0][i];
+    // Slight detuning between voices — chorus-like shimmer
+    osc.detune.value = (i - 2) * 4;
+    const g = ac.createGain();
+    g.gain.value = i === 0 ? 0.5 : (i < 3 ? 0.35 : 0.18);
+    osc.connect(g).connect(padFilter);
+    osc.start();
+    padVoices.push(osc);
+  }
+
+  // Pad filter breathes slowly
+  const padLfo = ac.createOscillator();
+  padLfo.type = 'sine';
+  padLfo.frequency.value = 0.025;
+  const padLfoG = ac.createGain();
+  padLfoG.gain.value = 200;
+  padLfo.connect(padLfoG).connect(padFilter.frequency);
+  padLfo.start();
+
+  // Second LFO — very slow pad swell
+  const padSwellLfo = ac.createOscillator();
+  padSwellLfo.type = 'sine';
+  padSwellLfo.frequency.value = 0.012;
+  const padSwellG = ac.createGain();
+  padSwellG.gain.value = 0.015;
+  padSwellLfo.connect(padSwellG).connect(padMaster.gain);
+  padSwellLfo.start();
+
+  // Chord progression — slow, contemplative shifts
+  function shiftChord() {
+    chordIdx = (chordIdx + 1) % chords.length;
+    const t = ac.currentTime;
+    for (let i = 0; i < 5; i++) {
+      padVoices[i].frequency.exponentialRampToValueAtTime(chords[chordIdx][i], t + 8);
+    }
+    // Longer dwell on Em (home), shorter on tension chords
+    const isHome = chordIdx === 0 || chordIdx === 5;
+    setTimeout(shiftChord, isHome ? 14000 + Math.random() * 6000 : 9000 + Math.random() * 5000);
+  }
+  setTimeout(shiftChord, 10000);
+
+  // ── Sub drone — deep foundation, barely felt ──
+  const sub = ac.createOscillator();
+  sub.type = 'sine';
+  sub.frequency.value = 41.20; // E1
+  const subGain = ac.createGain();
+  subGain.gain.value = 0.04;
+  sub.connect(subGain);
+  toMix(subGain);
+  sub.start();
+  // Perfect fifth above — B1
+  const sub5 = ac.createOscillator();
+  sub5.type = 'sine';
+  sub5.frequency.value = 61.74;
+  const sub5G = ac.createGain();
+  sub5G.gain.value = 0.02;
+  sub5.connect(sub5G);
+  toMix(sub5G);
+  sub5.start();
+
+  // ── Harp-like arpeggiated tones ──
+  // E Aeolian: E F# G A B C D across octaves
+  const harpNotes = [
+    164.81, 185.00, 196.00, 220.00, 246.94, 261.63, 293.66,  // oct 3
+    329.63, 369.99, 392.00, 440.00, 493.88, 523.25, 587.33,  // oct 4
+    659.25, 739.99, 783.99, 880.00,                             // oct 5
+  ];
+
+  // Pre-composed elvish melody fragments (intervals from root)
+  const melodyFragments = [
+    [0, 4, 7, 11, 7, 4],         // E B E' D' E' B  (arching)
+    [7, 11, 14, 11, 7],           // B D' E' D' B     (descending arch)
+    [0, 3, 7, 10, 7],             // E G B D' B       (minor sweep)
+    [4, 7, 11, 14, 17],           // G# B D' E' G'    (ascending)
+    [14, 11, 7, 4, 0],            // E' D' B G# E     (falling leaf)
+    [0, 7, 4, 11, 7, 0],          // E B G# D' B E    (harp roll)
+    [3, 7, 10, 14, 10, 7, 3],     // G B D' E' D' B G (round trip)
+    [0, 4, 0, 7, 4, 0],           // call and response
+  ];
+
+  function playHarpNote(freq, time, vol, dur) {
+    const osc = ac.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.value = freq;
+    osc.detune.value = (Math.random() - 0.5) * 6;
+
+    // Second harmonic for shimmer
+    const osc2 = ac.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.value = freq * 2;
+    osc2.detune.value = (Math.random() - 0.5) * 10;
+
+    const g = ac.createGain();
+    // Sharp pluck attack, long singing decay
+    g.gain.setValueAtTime(0, time);
+    g.gain.linearRampToValueAtTime(vol, time + 0.008);
+    g.gain.exponentialRampToValueAtTime(vol * 0.6, time + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.001, time + dur);
+
+    const g2 = ac.createGain();
+    g2.gain.setValueAtTime(0, time);
+    g2.gain.linearRampToValueAtTime(vol * 0.15, time + 0.005);
+    g2.gain.exponentialRampToValueAtTime(0.001, time + dur * 0.5);
+
+    const filt = ac.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(2000 + Math.random() * 1000, time);
+    filt.frequency.exponentialRampToValueAtTime(600, time + dur);
+    filt.Q.value = 0.7;
+
+    osc.connect(filt);
+    osc2.connect(g2);
+    g2.connect(filt);
+    filt.connect(g);
+    toMix(g);
+
+    osc.start(time);
+    osc.stop(time + dur + 0.1);
+    osc2.start(time);
+    osc2.stop(time + dur + 0.1);
+  }
+
+  function playMelodyPhrase() {
+    const now = ac.currentTime;
+    const fragment = melodyFragments[Math.floor(Math.random() * melodyFragments.length)];
+    // Pick a starting octave
+    const baseIdx = Math.random() < 0.6 ? 0 : 7; // prefer lower octave
+    const tempo = 0.35 + Math.random() * 0.25; // seconds between notes
+    const vol = 0.025 + Math.random() * 0.02;
+
+    fragment.forEach((interval, i) => {
+      const noteIdx = Math.min(baseIdx + interval, harpNotes.length - 1);
+      const freq = harpNotes[noteIdx];
+      if (freq) {
+        const dur = 2.5 + Math.random() * 3;
+        // Slight rubato — human feel
+        const offset = i * tempo + (Math.random() - 0.5) * 0.04;
+        playHarpNote(freq, now + offset, vol, dur);
+      }
+    });
+
+    // Next phrase — long pauses between, feels like someone thinking
+    setTimeout(playMelodyPhrase, 6000 + Math.random() * 12000);
+  }
+
+  // Stagger melody starts
+  setTimeout(playMelodyPhrase, 2000);
+  setTimeout(playMelodyPhrase, 9000);
+
+  // ── Single sustained "voice" tone — like a distant elvish singer ──
+  function elvishVoice() {
+    const now = ac.currentTime;
+    // Pick from a few sacred-sounding notes
+    const voiceNotes = [329.63, 293.66, 392.00, 440.00, 246.94, 261.63];
+    const freq = voiceNotes[Math.floor(Math.random() * voiceNotes.length)];
+    const dur = 8 + Math.random() * 8;
+
+    // Layered oscillators for vocal quality
+    const types = ['sine', 'triangle', 'sine'];
+    const freqs = [freq, freq * 1.002, freq * 2]; // slight chorus + octave
+    const vols  = [0.012, 0.008, 0.004];
+
+    types.forEach((type, i) => {
+      const osc = ac.createOscillator();
+      osc.type = type;
+      osc.frequency.value = freqs[i];
+      // Slow vibrato
+      const vibLfo = ac.createOscillator();
+      vibLfo.type = 'sine';
+      vibLfo.frequency.value = 4.5 + Math.random();
+      const vibG = ac.createGain();
+      vibG.gain.value = 3;
+      vibLfo.connect(vibG).connect(osc.frequency);
+      vibLfo.start(now);
+
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(vols[i], now + dur * 0.25);
+      g.gain.linearRampToValueAtTime(vols[i] * 0.8, now + dur * 0.7);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+      // Formant-like filter — gives vocal character
+      const filt = ac.createBiquadFilter();
+      filt.type = 'bandpass';
+      filt.frequency.value = 800 + Math.random() * 600;
+      filt.Q.value = 2 + Math.random() * 2;
+
+      osc.connect(filt).connect(g);
+      toMix(g);
+      osc.start(now);
+      osc.stop(now + dur + 0.5);
+      vibLfo.stop(now + dur + 0.5);
+    });
+
+    // Occasional — not every cycle
+    if (Math.random() < 0.6) {
+      setTimeout(elvishVoice, 25000 + Math.random() * 30000);
+    } else {
+      setTimeout(elvishVoice, 40000 + Math.random() * 20000);
+    }
+  }
+  setTimeout(elvishVoice, 15000);
+
+  // ── Ancient low horn — like a call across the valley ──
+  function distantHorn() {
+    const now = ac.currentTime;
+    const hornNotes = [82.41, 110.00, 123.47, 98.00]; // E2, A2, B2, G2
+    const freq = hornNotes[Math.floor(Math.random() * hornNotes.length)];
+    const dur = 7 + Math.random() * 7;
+
+    const osc = ac.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+    // Slow pitch bend up into the note
+    osc.frequency.setValueAtTime(freq * 0.97, now);
+    osc.frequency.exponentialRampToValueAtTime(freq, now + 1.5);
+    osc.frequency.exponentialRampToValueAtTime(freq * 0.99, now + dur);
+
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0, now);
+    g.gain.linearRampToValueAtTime(0.012, now + 2);
+    g.gain.linearRampToValueAtTime(0.01, now + dur * 0.7);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    // Heavy filtering — warm, distant
+    const filt = ac.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 250;
+    filt.Q.value = 1.2;
+
+    osc.connect(filt).connect(g);
+    toMix(g);
+    osc.start(now);
+    osc.stop(now + dur + 0.5);
+
+    setTimeout(distantHorn, 30000 + Math.random() * 35000);
+  }
+  setTimeout(distantHorn, 20000);
+
+  // ── Forest wind — breathy filtered noise ──
+  const noiseLen = 2;
+  const noiseBuf = ac.createBuffer(2, ac.sampleRate * noiseLen, ac.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = noiseBuf.getChannelData(ch);
+    for (let i = 0; i < data.length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+  }
+  const noise = ac.createBufferSource();
+  noise.buffer = noiseBuf;
+  noise.loop = true;
+  const noiseFilt = ac.createBiquadFilter();
+  noiseFilt.type = 'bandpass';
+  noiseFilt.frequency.value = 350;
+  noiseFilt.Q.value = 0.4;
+  const noiseGain = ac.createGain();
+  noiseGain.gain.value = 0.007;
+  noise.connect(noiseFilt).connect(noiseGain);
+  toMix(noiseGain);
+  noise.start();
+
+  // Wind breathes
+  const windLfo = ac.createOscillator();
+  windLfo.type = 'sine';
+  windLfo.frequency.value = 0.015;
+  const windLfoG = ac.createGain();
+  windLfoG.gain.value = 180;
+  windLfo.connect(windLfoG).connect(noiseFilt.frequency);
+  windLfo.start();
+
+  // Second wind layer — higher, leaf rustle
+  const noise2 = ac.createBufferSource();
+  noise2.buffer = noiseBuf;
+  noise2.loop = true;
+  const noiseFilt2 = ac.createBiquadFilter();
+  noiseFilt2.type = 'highpass';
+  noiseFilt2.frequency.value = 2000;
+  noiseFilt2.Q.value = 0.3;
+  const noiseGain2 = ac.createGain();
+  noiseGain2.gain.value = 0.003;
+  noise2.connect(noiseFilt2).connect(noiseGain2);
+  toMix(noiseGain2);
+  noise2.start();
+
+  // ── Subtle ocean ambient — low rumble with wave rhythm ──
+  // Deep ocean noise layer — low-passed for rumble
+  const oceanNoise = ac.createBufferSource();
+  oceanNoise.buffer = noiseBuf;
+  oceanNoise.loop = true;
+  const oceanLP = ac.createBiquadFilter();
+  oceanLP.type = 'lowpass';
+  oceanLP.frequency.value = 180;
+  oceanLP.Q.value = 0.6;
+  // Second filter for extra warmth
+  const oceanLP2 = ac.createBiquadFilter();
+  oceanLP2.type = 'lowpass';
+  oceanLP2.frequency.value = 300;
+  oceanLP2.Q.value = 0.3;
+  const oceanGain = ac.createGain();
+  oceanGain.gain.value = 0.008; // very subtle
+  oceanNoise.connect(oceanLP).connect(oceanLP2).connect(oceanGain);
+  toMix(oceanGain);
+  oceanNoise.start();
+
+  // Wave rhythm — slow amplitude swell like waves lapping
+  const waveLfo = ac.createOscillator();
+  waveLfo.type = 'sine';
+  waveLfo.frequency.value = 0.08; // ~8 second wave cycle
+  const waveLfoG = ac.createGain();
+  waveLfoG.gain.value = 0.005;
+  waveLfo.connect(waveLfoG).connect(oceanGain.gain);
+  waveLfo.start();
+
+  // Second wave rhythm — slower, larger swells
+  const waveLfo2 = ac.createOscillator();
+  waveLfo2.type = 'sine';
+  waveLfo2.frequency.value = 0.03; // ~33 second cycle
+  const waveLfo2G = ac.createGain();
+  waveLfo2G.gain.value = 0.003;
+  waveLfo2.connect(waveLfo2G).connect(oceanGain.gain);
+  waveLfo2.start();
+
+  // Filter sweep — wave "brightness" ebbs and flows
+  const oceanFilterLfo = ac.createOscillator();
+  oceanFilterLfo.type = 'sine';
+  oceanFilterLfo.frequency.value = 0.06;
+  const oceanFilterLfoG = ac.createGain();
+  oceanFilterLfoG.gain.value = 80;
+  oceanFilterLfo.connect(oceanFilterLfoG).connect(oceanLP.frequency);
+  oceanFilterLfo.start();
+
+  // Higher ocean hiss — distant surf/spray
+  const surfNoise = ac.createBufferSource();
+  surfNoise.buffer = noiseBuf;
+  surfNoise.loop = true;
+  const surfBP = ac.createBiquadFilter();
+  surfBP.type = 'bandpass';
+  surfBP.frequency.value = 1200;
+  surfBP.Q.value = 0.5;
+  const surfGain = ac.createGain();
+  surfGain.gain.value = 0.003;
+  surfNoise.connect(surfBP).connect(surfGain);
+  toMix(surfGain);
+  surfNoise.start();
+
+  // Surf swells with the waves
+  const surfLfo = ac.createOscillator();
+  surfLfo.type = 'sine';
+  surfLfo.frequency.value = 0.08;
+  const surfLfoG = ac.createGain();
+  surfLfoG.gain.value = 0.002;
+  surfLfo.connect(surfLfoG).connect(surfGain.gain);
+  surfLfo.start();
+}
+
+// Start audio on first interaction
+let audioStarted = false;
+function tryStartAudio() {
+  if (!audioStarted) {
+    audioStarted = true;
+    try { initAudio(); } catch(e) {}
+  }
+}
+canvas.addEventListener('mousedown', tryStartAudio, { once: false });
+canvas.addEventListener('touchstart', tryStartAudio, { once: false });
+
+// ── Start ──
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
